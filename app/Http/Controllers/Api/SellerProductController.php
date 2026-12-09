@@ -41,7 +41,7 @@ class SellerProductController extends ApiController
             });
         }
 
-        $produk = $query->withCount(['tipeLayanan'])->orderBy('id', 'desc')->paginate($perPage);
+        $produk = $query->withCount(['tipeLayanan'])->orderBy('id_produk', 'desc')->paginate($perPage);
 
         return $this->sendResponse($produk, 'Daftar produk berhasil diambil');
     }
@@ -54,7 +54,7 @@ class SellerProductController extends ApiController
 
         $produk = Produk::with([
             'tipeLayanan.varianLayanan'
-        ])->where('id', $id)->where('id_toko', $toko->id_toko)->first();
+        ])->where('id_produk', $id)->where('id_toko', $toko->id_toko)->first();
 
         if (!$produk) return $this->sendError('Produk tidak ditemukan atau bukan milik Anda', [], 404);
 
@@ -117,7 +117,7 @@ class SellerProductController extends ApiController
         $toko = Toko::where('user_id', $userId)->first();
         if (!$toko) return $this->sendError('Toko tidak ditemukan', [], 404);
 
-        $produk = Produk::where('id', $id)->where('id_toko', $toko->id_toko)->first();
+        $produk = Produk::where('id_produk', $id)->where('id_toko', $toko->id_toko)->first();
         if (!$produk) return $this->sendError('Produk tidak ditemukan atau bukan milik Anda', [], 404);
 
         $validator = Validator::make($request->all(), [
@@ -160,18 +160,18 @@ class SellerProductController extends ApiController
         $toko = Toko::where('user_id', $userId)->first();
         if (!$toko) return $this->sendError('Toko tidak ditemukan', [], 404);
 
-        $produk = Produk::where('id', $id)->where('id_toko', $toko->id_toko)->first();
+        $produk = Produk::where('id_produk', $id)->where('id_toko', $toko->id_toko)->first();
         if (!$produk) return $this->sendError('Produk tidak ditemukan atau bukan milik Anda', [], 404);
 
         try {
-            $tipeIds = TipeLayanan::where('id_produk', $produk->id)->pluck('id_tipe');
+            $tipeIds = TipeLayanan::where('id_produk', $produk->id_produk)->pluck('id_tipe');
             $varianIds = VarianLayanan::whereIn('id_tipe', $tipeIds)->pluck('id_varian');
             $hasPurchases = \App\Models\Pembelian::whereIn('id_varian', $varianIds)->exists();
 
             if ($hasPurchases) {
                 StokAkun::whereIn('id_varian', $varianIds)->where('status', StokStatus::TERSEDIA)->delete();
                 VarianLayanan::whereIn('id_tipe', $tipeIds)->update(['status' => 'nonaktif']);
-                TipeLayanan::where('id_produk', $produk->id)->update(['status' => 'nonaktif']);
+                TipeLayanan::where('id_produk', $produk->id_produk)->update(['status' => 'nonaktif']);
                 $produk->update(['status' => 'nonaktif']);
 
                 return $this->sendResponse([], 'Produk memiliki riwayat transaksi, status diubah menjadi non-aktif demi keamanan data.');
@@ -179,7 +179,7 @@ class SellerProductController extends ApiController
 
             StokAkun::whereIn('id_varian', $varianIds)->delete();
             VarianLayanan::whereIn('id_tipe', $tipeIds)->delete();
-            TipeLayanan::where('id_produk', $produk->id)->delete();
+            TipeLayanan::where('id_produk', $produk->id_produk)->delete();
 
             if ($produk->gambar && file_exists(public_path('assets/img/produk_premium/' . $produk->gambar))) {
                 @unlink(public_path('assets/img/produk_premium/' . $produk->gambar));

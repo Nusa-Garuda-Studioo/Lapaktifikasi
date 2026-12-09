@@ -1,14 +1,53 @@
 <div>
     <!-- 1. Price Display Box (Livewire Reactive) -->
-    <div class="shopee-price-box" wire:loading.class="opacity-75" style="transition: opacity 0.2s ease;">
-        <span class="shopee-price-label">Harga:</span>
-        <span class="shopee-price-val" id="livewire-price-val">
-            @if($selectedVariantId && $formattedPrice)
-                {{ $formattedPrice }}
-            @else
-                {{ $priceRange['formatted'] ?? 'Rp 0' }}
+    <div class="shopee-price-box flex-column align-items-start" wire:loading.class="opacity-75" style="transition: opacity 0.2s ease; gap: 6px;">
+        @if($selectedEventPromo)
+            <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+                <a href="{{ route('event.show', ['slug' => $selectedEventPromo['event_slug']]) }}"
+                   class="badge px-2 py-1 text-decoration-none"
+                   style="background: #EDE9FE; color: #4312AD; font-weight: 700; font-size: 0.78rem; border-radius: 6px;">
+                    <i class="bi bi-lightning-charge-fill mr-1" aria-hidden="true"></i>{{ $selectedEventPromo['event_name'] }}
+                </a>
+                @if($selectedEventPromo['discount_percent'] > 0)
+                    <span class="badge px-2 py-1" style="background: #FEF2F2; color: #B91C1C; font-weight: 700; font-size: 0.78rem; border-radius: 6px;">
+                        Hemat {{ $selectedEventPromo['discount_percent'] }}%
+                    </span>
+                @endif
+            </div>
+        @endif
+
+        <div class="d-flex flex-wrap align-items-baseline" style="gap: 10px;">
+            <span class="shopee-price-label">Harga:</span>
+            <span class="shopee-price-val" id="livewire-price-val">
+                @if($selectedVariantId && $formattedPrice)
+                    {{ $formattedPrice }}
+                @else
+                    {{ $priceRange['formatted'] ?? 'Rp 0' }}
+                @endif
+            </span>
+            @if($selectedEventPromo && $formattedNormalPrice)
+                <span class="text-muted" style="text-decoration: line-through; font-size: 0.95rem; font-weight: 600;">
+                    {{ $formattedNormalPrice }}
+                </span>
             @endif
-        </span>
+        </div>
+
+        @if($selectedEventPromo)
+            <div class="w-100 mt-1" style="max-width: 340px;">
+                <div class="d-flex justify-content-between align-items-center mb-1" style="font-size: 0.78rem; color: #4B5563; font-weight: 600;">
+                    <span>Kuota Flash Sale tersisa {{ $selectedEventPromo['remaining_quota'] }} dari {{ $selectedEventPromo['kuota_promo'] }}</span>
+                    <span>Maks. {{ $selectedEventPromo['max_per_customer'] }}/akun</span>
+                </div>
+                <div style="height: 6px; border-radius: 999px; background: #E5E7EB; overflow: hidden;">
+                    <div style="height: 100%; width: {{ min(100, max(6, $selectedEventPromo['progress_percent'])) }}%; background: #5417D7; border-radius: 999px;"></div>
+                </div>
+                @if(!$selectedEventPromo['allow_voucher_stacking'])
+                    <div class="mt-2" style="font-size: 0.78rem; color: #92400E;">
+                        <i class="bi bi-info-circle mr-1" aria-hidden="true"></i>Harga promo Event tidak dapat digabung dengan kode voucher tambahan.
+                    </div>
+                @endif
+            </div>
+        @endif
     </div>
 
     <!-- 2. Form Checkout & Variant Selector -->
@@ -68,7 +107,8 @@
                 </span>
             @elseif($isAvailable)
                 <span class="shopee-stock-badge bg-success text-white">
-                    <i class="bi bi-check-circle-fill"></i> Stok Tersedia (Stok: {{ $selectedStock }})
+                    <i class="bi bi-check-circle-fill"></i>
+                    {{ $product->tipe_produk === 'digital' ? 'Akses Digital Tersedia' : 'Stok Tersedia (Stok: ' . $selectedStock . ')' }}
                 </span>
             @else
                 <span class="shopee-stock-badge bg-danger text-white">
@@ -77,32 +117,7 @@
             @endif
         </div>
 
-        <!-- 4. Stepper Kuantitas -->
-        <div class="shopee-qty-wrap">
-            <span class="shopee-variant-label mb-0 mr-2">Jumlah:</span>
-            <button type="button" 
-                    class="shopee-qty-btn" 
-                    wire:click="decrementQty"
-                    wire:loading.attr="disabled"
-                    wire:target="incrementQty, decrementQty, selectVariant, selectTipe"
-                    {{ ($qty <= 1 || !$isAvailable) ? 'disabled' : '' }}>
-                -
-            </button>
-            <input type="number" 
-                   class="shopee-qty-input" 
-                   value="{{ $qty }}" 
-                   readonly>
-            <button type="button" 
-                    class="shopee-qty-btn" 
-                    wire:click="incrementQty"
-                    wire:loading.attr="disabled"
-                    wire:target="incrementQty, decrementQty, selectVariant, selectTipe"
-                    {{ ($qty >= $selectedStock || !$isAvailable) ? 'disabled' : '' }}>
-                +
-            </button>
-        </div>
-
-        <!-- 5. Tombol Aksi (Desktop Layout) -->
+        <!-- 4. Tombol Aksi (Desktop Layout, 1 transaksi = 1 akun/akses digital) -->
         <!-- Mencegah Race Condition dengan wire:loading.attr="disabled" -->
         <div class="shopee-action-row">
             <button type="submit" 

@@ -32,6 +32,7 @@ class TestimoniController extends Controller
         ]);
 
         Cache::forget('api_landing_home');
+        Cache::forget('landing_testimonis');
 
         return redirect()->back()->with('success', 'Testimoni berhasil ditambahkan!');
     }
@@ -54,6 +55,7 @@ class TestimoniController extends Controller
         ]);
 
         Cache::forget('api_landing_home');
+        Cache::forget('landing_testimonis');
 
         return redirect()->back()->with('success', 'Testimoni berhasil diperbarui!');
     }
@@ -63,6 +65,7 @@ class TestimoniController extends Controller
         $testimoni = Testimoni::findOrFail($id);
         $testimoni->delete();
         Cache::forget('api_landing_home');
+        Cache::forget('landing_testimonis');
 
         return redirect()->back()->with('success', 'Testimoni berhasil dihapus!');
     }
@@ -73,6 +76,7 @@ class TestimoniController extends Controller
         $testimoni->is_active = !$testimoni->is_active;
         $testimoni->save();
         Cache::forget('api_landing_home');
+        Cache::forget('landing_testimonis');
 
         $status = $testimoni->is_active ? 'diaktifkan' : 'dinonaktifkan';
         return redirect()->back()->with('success', "Testimoni berhasil $status!");

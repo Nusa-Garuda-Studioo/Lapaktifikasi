@@ -2,14 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\ProdukModel;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Facades\Session;
-use Illuminate\Support\Facades\Hash;
 use App\Models\User;
-use App\Models\ScreenshotsProdukModel;
-use ZipArchive;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Facades\Validator;
 
 class PengaturanController extends Controller
 {
@@ -23,7 +21,7 @@ class PengaturanController extends Controller
         $rules = [
             'password_lama' => 'required',
             'password_baru' => 'required|min:10',
-            'konfirmasi_password_baru' => 'required|same:password_baru'
+            'konfirmasi_password_baru' => 'required|same:password_baru',
         ];
 
         $messages = [
@@ -37,12 +35,10 @@ class PengaturanController extends Controller
         $validator = Validator::make($request->all(), $rules, $messages);
 
         if ($validator->fails()) {
-            return redirect('/ganti_password')
-                ->withErrors($validator)
-                ->withInput();
+            return redirect('/ganti_password')->withErrors($validator);
         }
 
-        $user = \Illuminate\Support\Facades\Auth::user();
+        $user = Auth::user();
         if (!$user && session()->has('id')) {
             $user = User::find(session('id'));
         }
@@ -51,19 +47,26 @@ class PengaturanController extends Controller
             return redirect('/login')->with('error', 'Silakan login terlebih dahulu.');
         }
 
-        if (!Hash::check($request->input('password_lama'), $user->password)) {
-            return redirect('/ganti_password')
-                ->with('error', 'Password lama yang Anda masukkan salah.')
-                ->withInput();
+        if (!Hash::check((string) $request->input('password_lama'), (string) $user->password)) {
+            return redirect('/ganti_password')->with('error', 'Password lama yang Anda masukkan salah.');
         }
 
-        $password_baru = $request->input('password_baru');
-        $user->update([
+        $password_baru = (string) $request->input('password_baru');
+        $user->forceFill([
             'password' => Hash::make($password_baru),
-            'must_change_password' => false
-        ]);
+            'must_change_password' => false,
+        ])->save();
 
+        // Cabut token API lama agar perangkat lain tidak tetap masuk dengan kredensial lama
+        try {
+            $user->tokens()->delete();
+        } catch (\Throwable $e) {
+            // ignore if personal_access_tokens unavailable
+        }
+
+        $request->session()->regenerate();
         Session::flash('success', 'Password berhasil diubah.');
+
         return redirect('/ganti_password');
     }
 }

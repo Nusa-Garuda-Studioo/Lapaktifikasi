@@ -10,13 +10,21 @@
 
 @if($success = Session::get('success'))
 <script>
-    Swal.fire({ title: "Berhasil", text: "{{ $success }}", icon: "success" });
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ title: "Berhasil", text: @json($success), icon: "success" });
+        }
+    });
 </script>
 @endif
 
 @if($error = Session::get('error'))
 <script>
-    Swal.fire({ title: "Gagal", text: "{{ $error }}", icon: "error" });
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ title: "Gagal", text: @json($error), icon: "error" });
+        }
+    });
 </script>
 @endif
 
@@ -83,7 +91,7 @@
                                         $isPendingActive = ($item->status->value == 'pending') && (!$item->reserved_until || $item->reserved_until > now());
                                     @endphp
                                     <tr>
-                                        <td>{{ $index + 1 }}</td>
+                                        <td>{{ method_exists($pembelian, 'firstItem') && $pembelian->firstItem() !== null ? ($pembelian->firstItem() + $index) : ($index + 1) }}</td>
                                         <td style="font-size: 0.82rem; white-space: nowrap;">{{ $item->created_at->translatedFormat('d F Y, H:i') }}</td>
                                         <td><code style="font-size: 0.75rem; white-space: nowrap;">{{ $item->order_id }}</code></td>
                                         <td style="min-width: 180px;">
@@ -143,6 +151,11 @@
                                 </tbody>
                             </table>
                         </div>
+                        @if(method_exists($pembelian, 'hasPages') && $pembelian->hasPages())
+                        <div class="d-flex justify-content-center mt-4 pt-2">
+                            {{ $pembelian->links() }}
+                        </div>
+                        @endif
                     </div>
 
                     <!-- Mobile List (Hidden on Desktop) -->

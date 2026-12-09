@@ -106,12 +106,17 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('checkout_rate_limit', function (Request $request) {
-            return Limit::perMinute(10)->by($request->user()?->id ?: $request->ip())->response(function () {
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'Terlalu banyak permintaan transaksi dalam waktu singkat. Silakan tunggu.',
-                    'errors' => []
-                ], 429);
+            return Limit::perMinute(10)->by($request->user()?->id ?: $request->ip())->response(function () use ($request) {
+                $msg = 'Terlalu banyak permintaan transaksi dalam waktu singkat. Silakan tunggu sebentar lalu coba lagi.';
+                if ($request->expectsJson() || $request->is('api/*')) {
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => $msg,
+                        'errors' => []
+                    ], 429);
+                }
+
+                return redirect()->back()->with('error', $msg);
             });
         });
 

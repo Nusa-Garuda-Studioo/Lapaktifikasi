@@ -29,6 +29,13 @@ class Toko extends Model
         'is_banned',
         'banned_reason',
         'slug',
+        'rating_rata_rata',
+        'jumlah_review',
+        'rating_1_star',
+        'rating_2_star',
+        'rating_3_star',
+        'rating_4_star',
+        'rating_5_star',
     ];
 
     protected function casts(): array

@@ -46,9 +46,6 @@
 <meta name="author" content="{{ $siteName }}">
 <link rel="canonical" href="{{ $canonicalUrl }}">
 
-<!-- PWA Manifest & App Config -->
-@include('partials.pwa_head')
-
 <!-- Open Graph / Facebook -->
 <meta property="og:type" content="{{ $ogType }}">
 <meta property="og:url" content="{{ $canonicalUrl }}">
@@ -71,70 +68,71 @@
 @endif
 
 <!-- Global Organization & WebSite JSON-LD Schema -->
-<script type="application/ld+json">
-{
-  "@@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Organization",
-      "@id": "{{ url('/') }}#organization",
-      "name": "{{ $siteName }}",
-      "legalName": "Lapaktifikasi Indonesia",
-      "url": "{{ url('/') }}",
-      "logo": {
-        "@type": "ImageObject",
-        "@id": "{{ url('/') }}#logo",
-        "url": "{{ isset($websiteSettings) && $websiteSettings->logo_path ? asset($websiteSettings->logo_path) : asset('assets/img/visi_kami.svg') }}",
-        "caption": "{{ $siteName }}"
-      },
-      "image": "{{ $ogImage }}",
-      "description": "{{ $siteDesc }}",
-      "address": {
-        "@type": "PostalAddress",
-        "addressLocality": "Bogor",
-        "addressRegion": "Jawa Barat",
-        "addressCountry": "ID"
-      },
-      "contactPoint": {
-        "@type": "ContactPoint",
-        @if(!empty($websiteSettings->contact_phone))
-        "telephone": "{{ $websiteSettings->contact_phone }}",
-        @endif
-        "contactType": "customer service",
-        "email": "{{ isset($websiteSettings) && $websiteSettings->contact_email ? $websiteSettings->contact_email : 'support@lapaktifikasi.com' }}",
-        "areaServed": "ID",
-        "availableLanguage": ["Indonesian", "English"]
-      },
-      "knowsAbout": [
-        "Marketplace Produk Digital",
-        "Akun Premium Bergaransi",
-        "Source Code Aplikasi & Web",
-        "E-Book & Template Kreatif",
-        "Sistem Pengiriman Otomatis Instan"
-      ]
-    },
-    {
-      "@type": "WebSite",
-      "@id": "{{ url('/') }}#website",
-      "url": "{{ url('/') }}",
-      "name": "{{ $siteName }}",
-      "description": "{{ $siteDesc }}",
-      "publisher": {
-        "@id": "{{ url('/') }}#organization"
-      },
-      "inLanguage": "id-ID",
-      "potentialAction": {
-        "@type": "SearchAction",
-        "target": {
-          "@type": "EntryPoint",
-          "urlTemplate": "{{ url('/katalog') }}?search={search_term_string}"
-        },
-        "query-input": "required name=search_term_string"
-      }
+@php
+    $orgContact = [
+        '@type' => 'ContactPoint',
+        'contactType' => 'customer service',
+        'email' => (isset($websiteSettings) && $websiteSettings->contact_email) ? $websiteSettings->contact_email : 'support@lapaktifikasi.com',
+        'areaServed' => 'ID',
+        'availableLanguage' => ['Indonesian', 'English'],
+    ];
+    if (!empty($websiteSettings->contact_phone)) {
+        $orgContact['telephone'] = $websiteSettings->contact_phone;
     }
-  ]
-}
-</script>
+
+    $globalJsonLd = [
+        '@context' => 'https://schema.org',
+        '@graph' => [
+            [
+                '@type' => 'Organization',
+                '@id' => url('/') . '#organization',
+                'name' => $siteName,
+                'legalName' => 'Lapaktifikasi Indonesia',
+                'url' => url('/'),
+                'logo' => [
+                    '@type' => 'ImageObject',
+                    '@id' => url('/') . '#logo',
+                    'url' => (isset($websiteSettings) && $websiteSettings->logo_path) ? asset($websiteSettings->logo_path) : asset('assets/img/visi_kami.svg'),
+                    'caption' => $siteName,
+                ],
+                'image' => $ogImage,
+                'description' => $siteDesc,
+                'address' => [
+                    '@type' => 'PostalAddress',
+                    'addressLocality' => 'Bogor',
+                    'addressRegion' => 'Jawa Barat',
+                    'addressCountry' => 'ID',
+                ],
+                'contactPoint' => $orgContact,
+                'knowsAbout' => [
+                    'Marketplace Produk Digital',
+                    'Akun Premium Bergaransi',
+                    'Source Code Aplikasi & Web',
+                    'E-Book & Template Kreatif',
+                    'Sistem Pengiriman Otomatis Instan',
+                ],
+            ],
+            [
+                '@type' => 'WebSite',
+                '@id' => url('/') . '#website',
+                'url' => url('/'),
+                'name' => $siteName,
+                'description' => $siteDesc,
+                'publisher' => ['@id' => url('/') . '#organization'],
+                'inLanguage' => 'id-ID',
+                'potentialAction' => [
+                    '@type' => 'SearchAction',
+                    'target' => [
+                        '@type' => 'EntryPoint',
+                        'urlTemplate' => url('/katalog') . '?search={search_term_string}',
+                    ],
+                    'query-input' => 'required name=search_term_string',
+                ],
+            ],
+        ],
+    ];
+@endphp
+<script type="application/ld+json">{!! json_encode($globalJsonLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) !!}</script>
 
 <!-- Custom Stack for Page Specific JSON-LD (Product, FAQ, Breadcrumb, etc.) -->
 @stack('schema')

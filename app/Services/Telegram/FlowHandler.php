@@ -134,6 +134,15 @@ class FlowHandler
             return;
         }
 
+        if ($laporan->status === 'selesai') {
+            $this->client->sendMessage(
+                $message['chat']['id'],
+                "ℹ️ Tiket ini sudah berstatus selesai dan ditutup. Buka kembali status tiket terlebih dahulu jika ingin mengirim pesan.",
+                ['message_thread_id' => $topicId]
+            );
+            return;
+        }
+
         $text = trim($message['text'] ?? ($message['caption'] ?? ''));
         if ($this->containsCredential($text)) {
             $this->client->sendMessage(
@@ -204,13 +213,22 @@ class FlowHandler
                 return null;
             }
 
-            // Batasi jenis: gambar atau PDF
-            if (!str_starts_with($mimeType, 'image/') && $mimeType !== 'application/pdf') {
+            // Batasi jenis: hanya gambar raster aman (JPEG/PNG/WEBP) atau PDF (blokir .php, .svg, dll)
+            $allowedMimeToExt = [
+                'image/jpeg' => 'jpg',
+                'image/jpg' => 'jpg',
+                'image/png' => 'png',
+                'image/webp' => 'webp',
+                'application/pdf' => 'pdf',
+            ];
+
+            $normalizedMime = strtolower(trim((string) $mimeType));
+            if (!isset($allowedMimeToExt[$normalizedMime])) {
                 return null;
             }
 
             $fileId = $doc['file_id'] ?? null;
-            $extension = $mimeType === 'application/pdf' ? 'pdf' : (pathinfo($doc['file_name'] ?? '', PATHINFO_EXTENSION) ?: 'jpg');
+            $extension = $allowedMimeToExt[$normalizedMime];
         }
 
         if (!$fileId) {
@@ -268,6 +286,12 @@ class FlowHandler
             return;
         }
 
+        if ($laporan->status === 'selesai') {
+            $this->client->sendMessage($chatId, "ℹ️ Tiket ini sudah selesai dan ditutup. Silakan buat laporan baru dengan /lapor jika masih ada kendala.");
+            $session->delete();
+            return;
+        }
+
         $action = $session->payload['action'] ?? null;
         $bodyPrefix = ($action === 'mintainfo') ? "[Permintaan Info Tambahan]: " : "";
         $body = $text !== '' ? ($bodyPrefix . $text) : ($lampiranPath ? '(Mengirim lampiran berkas)' : 'Tanggapan via Telegram');
@@ -309,6 +333,11 @@ class FlowHandler
 
         if (!$this->isAuthorizedForTicket($laporan, $user)) {
             $this->client->sendMessage($chatId, "❌ Anda tidak memiliki hak akses untuk membalas tiket ini.");
+            return;
+        }
+
+        if ($laporan->status === 'selesai') {
+            $this->client->sendMessage($chatId, "ℹ️ Tiket ini sudah selesai dan ditutup. Silakan buat laporan baru dengan /lapor jika masih ada kendala.");
             return;
         }
 

@@ -44,7 +44,7 @@ class EvaluateSellerBadges extends Command
         foreach ($tokos as $toko) {
             // Calculate store metrics
             $rating = (float) ($toko->rating_rata_rata ?? 0.0);
-            $lamaBergabungHari = $toko->created_at ? (int) now()->diffInDays($toko->created_at) : 0;
+            $lamaBergabungHari = $toko->created_at ? max(0, (int) $toko->created_at->diffInDays(now())) : 0;
 
             // Volume transaksi sukses toko
             $volumeTransaksi = Pembelian::whereHas('varianLayanan.tipeLayanan.produk', function ($q) use ($toko) {

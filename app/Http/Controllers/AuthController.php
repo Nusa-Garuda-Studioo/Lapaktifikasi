@@ -2,19 +2,20 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\User;
 use App\Models\CustomerModel;
-use Laravel\Socialite\Facades\Socialite;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Facades\Session;
-use Illuminate\Support\Facades\Auth;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Laravel\Socialite\Facades\Socialite;
 
 class AuthController extends Controller
 {
-
     protected $messages = [
         'email.required' => 'Email harus diisi.',
         'email.email' => 'Email harus valid.',
@@ -23,56 +24,77 @@ class AuthController extends Controller
         'password.min' => 'Password harus memiliki setidaknya :min karakter.',
     ];
 
-    protected function setSessionFlash($detectMessage, $message)
+    protected function setSessionFlash($detectMessage, $message): void
     {
         Session::flash($detectMessage, $message);
     }
 
     protected function setSessionHelper($param1, $param2, $param3, $param4)
     {
-        $initSession = session([
+        return session([
             'id' => $param1,
             'profile_picture' => $param2,
             'nama_lengkap' => $param3,
-            'email' => $param4
+            'email' => $param4,
         ]);
-        return $initSession;
     }
 
-    protected function setIconProfile()
+    protected function setIconProfile(): string
     {
         $directory = public_path('assets/img/avatar/');
-        $contents = scandir($directory);
-        $contents = array_diff($contents, array('..', '.'));
+        if (!is_dir($directory)) {
+            return 'avatar-1.png';
+        }
+        $contents = array_diff(scandir($directory) ?: [], ['..', '.']);
         $icons = [];
 
         foreach ($contents as $item) {
-            if ($item == 'avatar-admin.png') {
+            if (in_array(strtolower($item), ['avatar-admin.png', 'avatar-admin.webp'], true)) {
                 continue;
-            } else {
+            }
+            if (is_file($directory . $item)) {
                 $icons[] = $item;
             }
         }
 
-        $randomIcon = $icons[array_rand($icons)];
-        return $randomIcon;
+        if (empty($icons)) {
+            return 'avatar-1.png';
+        }
+
+        return $icons[array_rand($icons)];
     }
 
-    protected function generateRandomString($length)
+    protected function storeSafeIntendedUrl(Request $request): void
     {
-        $characters = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-        $randomString = '';
-        for ($i = 0; $i < $length; $i++) {
-            $randomString .= $characters[rand(0, strlen($characters) - 1)];
+        $redirect = trim((string) $request->query('redirect', ''));
+        if ($redirect === '') {
+            return;
         }
-        return $randomString;
+
+        // Hanya izinkan path relatif internal atau URL dengan host yang sama
+        if (str_starts_with($redirect, '/') && !str_starts_with($redirect, '//')) {
+            session(['url.intended' => $redirect]);
+            return;
+        }
+
+        $parsed = parse_url($redirect);
+        $appHost = parse_url(config('app.url', ''), PHP_URL_HOST) ?: $request->getHost();
+        if (
+            is_array($parsed)
+            && !empty($parsed['host'])
+            && strcasecmp($parsed['host'], (string) $appHost) === 0
+            && in_array(strtolower((string) ($parsed['scheme'] ?? '')), ['http', 'https'], true)
+        ) {
+            session(['url.intended' => $redirect]);
+        }
     }
 
     public function index(Request $request)
     {
         if ($request->query('ref')) {
-            session(['ref' => strtoupper(trim($request->query('ref')))]);
+            session(['ref' => strtoupper(trim((string) $request->query('ref')))]);
         }
+        $this->storeSafeIntendedUrl($request);
         return view('auth.login');
     }
 
@@ -88,20 +110,17 @@ class AuthController extends Controller
         ];
 
         $validator = Validator::make($request->all(), $rules, $this->messages);
-        $remember = $request->has('remember') ? true : false;
+        $remember = $request->has('remember');
 
         if ($validator->fails()) {
             return redirect('/login')
                 ->withErrors($validator)
-                ->withInput();
-        } else if (Auth::attempt([
-            'email' => $email,
-            'password' => $password
-        ], $remember)) {
+                ->withInput($request->except('password'));
+        }
 
+        if (Auth::attempt(['email' => $email, 'password' => $password], $remember)) {
             $request->session()->regenerate();
-            
-            // Check if banned
+
             if (Auth::user()->is_banned) {
                 $reason = Auth::user()->banned_reason;
                 Auth::logout();
@@ -117,25 +136,28 @@ class AuthController extends Controller
                 $userFromDatabase->email
             );
             $this->setSessionFlash('success', 'Selamat datang di Lapaktifikasi.');
+
             if ($userFromDatabase->role_id == 1) {
                 return redirect('/dashboard');
-            } elseif ($userFromDatabase->role_id == 3) {
-                return redirect('/seller/dashboard');
-            } else {
-                return redirect()->intended(route('premium.katalog'));
             }
-        } else {
-            $this->setSessionFlash('error', 'Proses login gagal. Pastikan dengan memasukkan identitas dengan benar.');
-            return redirect('/login')->withErrors($validator)
-                ->withInput();
+            if ($userFromDatabase->role_id == 3) {
+                return redirect('/seller/dashboard');
+            }
+
+            return redirect()->intended(route('premium.katalog'));
         }
+
+        $this->setSessionFlash('error', 'Proses login gagal. Pastikan email dan password Anda benar.');
+        return redirect('/login')
+            ->withErrors($validator)
+            ->withInput($request->except('password'));
     }
 
     public function pendaftaran(Request $request)
     {
         $ref = $request->query('ref');
         if ($ref) {
-            session(['ref' => strtoupper(trim($ref))]);
+            session(['ref' => strtoupper(trim((string) $ref))]);
         }
         return view('auth.pendaftaran', compact('ref'));
     }
@@ -155,63 +177,67 @@ class AuthController extends Controller
         if ($validator->fails()) {
             return redirect('/pendaftaran')
                 ->withErrors($validator)
-                ->withInput();
-        } else {
-
-            $newUser = User::create([
-                'email' => $email,
-                'password' => Hash::make($password),
-                'profile_picture' => $this->setIconProfile(),
-                'role_id' => 2
-            ]);
-
-            $refCode = strtoupper(trim((string) ($request->input('ref') ?? session('ref'))));
-            $referrer = null;
-            if (!empty($refCode)) {
-                $referrer = CustomerModel::where('kode_referral', $refCode)->first();
-            }
-
-            CustomerModel::create([
-                'user_id' => $newUser->id,
-                'direferensikan_oleh' => $referrer?->id,
-            ]);
-
-            session()->forget('ref');
-
-            $this->setSessionFlash('success', 'Berhasil mendaftar. Silakan login terlebih dahulu.');
-            return redirect('/login')->withInput();
+                ->withInput($request->except('password', 'password_confirmation'));
         }
+
+        $newUser = User::create([
+            'email' => $email,
+            'password' => Hash::make($password),
+            'profile_picture' => $this->setIconProfile(),
+            'role_id' => 2,
+        ]);
+
+        $refCode = strtoupper(trim((string) ($request->input('ref') ?? session('ref'))));
+        $referrer = null;
+        if ($refCode !== '') {
+            $referrer = CustomerModel::where('kode_referral', $refCode)->first();
+        }
+
+        CustomerModel::create([
+            'user_id' => $newUser->id,
+            'direferensikan_oleh' => $referrer?->id,
+        ]);
+
+        session()->forget('ref');
+
+        $this->setSessionFlash('success', 'Berhasil mendaftar. Silakan login terlebih dahulu.');
+        return redirect('/login')->withInput($request->only('email'));
     }
 
     public function redirect(Request $request)
     {
         if ($request->query('ref')) {
-            session(['ref' => strtoupper(trim($request->query('ref')))]);
+            session(['ref' => strtoupper(trim((string) $request->query('ref')))]);
         }
+        $this->storeSafeIntendedUrl($request);
         return Socialite::driver('google')->redirect();
     }
 
     public function callback()
     {
+        try {
+            $userFromGoogle = Socialite::driver('google')->user();
+        } catch (\Throwable $e) {
+            Log::warning('Google OAuth callback gagal/dibatalkan: ' . $e->getMessage());
+            return redirect()->route('login')
+                ->with('error', 'Login dengan Google dibatalkan atau sesi kedaluwarsa. Silakan coba lagi.');
+        }
 
-        $randomString = $this->generateRandomString(15);
-        $userFromGoogle = Socialite::driver('google')->user();
         $userFromDatabase = User::where('email', $userFromGoogle->getEmail())->first();
 
         if (!$userFromDatabase) {
-
             $newUser = User::create([
                 'email' => $userFromGoogle->getEmail(),
                 'name' => $userFromGoogle->getName(),
-                'password' => Hash::make($randomString),
+                'password' => Hash::make(Str::random(24)),
                 'profile_picture' => $this->setIconProfile(),
-                'role_id' => 2
+                'role_id' => 2,
             ]);
 
             $refCode = session('ref');
             $referrer = null;
             if (!empty($refCode)) {
-                $referrer = CustomerModel::where('kode_referral', strtoupper(trim($refCode)))->first();
+                $referrer = CustomerModel::where('kode_referral', strtoupper(trim((string) $refCode)))->first();
             }
 
             CustomerModel::create([
@@ -221,7 +247,7 @@ class AuthController extends Controller
 
             session()->forget('ref');
 
-            Auth::login($newUser);
+            Auth::login($newUser, true);
             session()->regenerate();
             $this->setSessionHelper(
                 $newUser->id,
@@ -230,37 +256,31 @@ class AuthController extends Controller
                 $newUser->email
             );
             $this->setSessionFlash('success', 'Berhasil mendaftar. Selamat datang di Lapaktifikasi.');
-            if ($newUser->role_id == 1) {
-                return redirect('/dashboard');
-            } elseif ($newUser->role_id == 3) {
-                return redirect('/seller/dashboard');
-            } else {
-                return redirect('profile_customer/' . $newUser->id);
-            }
-        } else {
-
-            // Check if banned
-            if ($userFromDatabase->is_banned) {
-                return redirect()->route('banned.page')->with('banned_reason', $userFromDatabase->banned_reason);
-            }
-
-            Auth::login($userFromDatabase);
-            session()->regenerate();
-            $this->setSessionHelper(
-                $userFromDatabase->id,
-                $userFromDatabase->profile_picture,
-                $userFromDatabase->name,
-                $userFromDatabase->email
-            );
-            $this->setSessionFlash('success', 'Selamat datang di Lapaktifikasi.');
-            if ($userFromDatabase->role_id == 1) {
-                return redirect('/dashboard');
-            } elseif ($userFromDatabase->role_id == 3) {
-                return redirect('/seller/dashboard');
-            } else {
-                return redirect('profile_customer/' . $userFromDatabase->id);
-            }
+            return redirect('profile_customer/' . $newUser->id);
         }
+
+        if ($userFromDatabase->is_banned) {
+            return redirect()->route('banned.page')->with('banned_reason', $userFromDatabase->banned_reason);
+        }
+
+        Auth::login($userFromDatabase, true);
+        session()->regenerate();
+        $this->setSessionHelper(
+            $userFromDatabase->id,
+            $userFromDatabase->profile_picture,
+            $userFromDatabase->name,
+            $userFromDatabase->email
+        );
+        $this->setSessionFlash('success', 'Selamat datang di Lapaktifikasi.');
+
+        if ($userFromDatabase->role_id == 1) {
+            return redirect('/dashboard');
+        }
+        if ($userFromDatabase->role_id == 3) {
+            return redirect('/seller/dashboard');
+        }
+
+        return redirect()->intended(route('premium.katalog'));
     }
 
     public function logout(Request $request): RedirectResponse
@@ -268,7 +288,6 @@ class AuthController extends Controller
         Auth::logout();
 
         $request->session()->invalidate();
-
         $request->session()->regenerateToken();
 
         $this->setSessionFlash('logout', 'Anda telah berhasil logout.');

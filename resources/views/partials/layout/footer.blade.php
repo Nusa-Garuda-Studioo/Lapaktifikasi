@@ -18,7 +18,10 @@
             </div>
             <div class="modal-footer border-t border-gray-200 bg-gray-50 px-5 py-3 flex gap-2">
                 <button type="button" class="min-h-[44px] px-5 py-2 rounded-xl border border-gray-300 bg-white text-[#111827] text-sm font-semibold hover:bg-gray-100 cursor-pointer" data-dismiss="modal">Batal</button>
-                <a href="{{ url('logout') }}" class="min-h-[44px] px-5 py-2 rounded-xl bg-[#B91C1C] hover:bg-red-800 text-white text-sm font-bold inline-flex items-center justify-center no-underline transition-colors">Logout</a>
+                <form method="POST" action="{{ route('logout') }}" id="lp-logout-form" class="m-0">
+                    @csrf
+                    <button type="submit" class="min-h-[44px] px-5 py-2 rounded-xl bg-[#B91C1C] hover:bg-red-800 text-white text-sm font-bold border-0 cursor-pointer inline-flex items-center justify-center transition-colors">Logout</button>
+                </form>
             </div>
         </div>
     </div>

@@ -2,12 +2,7 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
-use App\Models\StokAkun;
-use App\Models\Pembelian;
-use App\Enums\StokStatus;
-use App\Enums\PembelianStatus;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -19,11 +14,12 @@ Artisan::command('inspire', function () {
 |--------------------------------------------------------------------------
 */
 
-// Batch auto-release expired reservations every minute with composite index support
+// Batch auto-release expired reservations every minute with gateway verification
 Schedule::command('app:release-expired-reservations')->everyMinute()->withoutOverlapping();
 
-Schedule::command('pakasir:expire-transactions')->everyFiveMinutes();
-Schedule::command('tripay:reconcile-transactions')->everyFiveMinutes();
-Schedule::command('seller:evaluate-badges')->daily();
-Schedule::command('seller:enforce-telegram')->daily();
-Schedule::command('laporan:check-sla')->everyFiveMinutes();
+Schedule::command('pakasir:expire-transactions')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('tripay:reconcile-transactions')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('seller:evaluate-badges')->daily()->withoutOverlapping();
+Schedule::command('seller:enforce-telegram')->daily()->withoutOverlapping();
+Schedule::command('laporan:check-sla')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('event:process-notifications')->everyFiveMinutes()->withoutOverlapping();

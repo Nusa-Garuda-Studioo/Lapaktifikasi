@@ -315,7 +315,9 @@ class CallbackRouter
 
         $this->answerQuery($callbackId, 'Buka form inventori dashboard seller untuk memilih akun pengganti secara aman.');
 
-        $gantiUrl = url('/seller/dashboard?action=ganti_akun&laporan_id=' . $laporan->id);
+        $gantiUrl = $isAdmin
+            ? url('/premium/laporan/' . $laporan->id)
+            : url('/premium/inventaris');
         $ticketNum = '#' . str_pad($laporan->id, 5, '0', STR_PAD_LEFT);
 
         $text = "🔐 <b>Pemberian Akun Pengganti Tiket {$ticketNum}</b>\n\n" .

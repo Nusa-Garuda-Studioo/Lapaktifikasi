@@ -167,7 +167,7 @@ class DigitalAdminController extends Controller
     public function varian_store(Request $request)
     {
         $user = Auth::user();
-        $limit_mb = \Illuminate\Support\Facades\DB::table('tbl_setting_komisi')->first()->digital_file_limit_mb ?? 250;
+        $limit_mb = \Illuminate\Support\Facades\DB::table('tbl_setting_komisi')->first()?->digital_file_limit_mb ?? 250;
         $limit_kb = $limit_mb * 1024;
 
         $rules = [
@@ -231,7 +231,7 @@ class DigitalAdminController extends Controller
             }
         }
 
-        $limit_mb = \Illuminate\Support\Facades\DB::table('tbl_setting_komisi')->first()->digital_file_limit_mb ?? 250;
+        $limit_mb = \Illuminate\Support\Facades\DB::table('tbl_setting_komisi')->first()?->digital_file_limit_mb ?? 250;
         $limit_kb = $limit_mb * 1024;
 
         $rules = [
@@ -311,8 +311,15 @@ class DigitalAdminController extends Controller
                 return redirect()->route('digital.inventaris.index', ['tab' => 'varian']);
             }
 
-            if ($varian->file_path && file_exists(public_path('assets/file_digital/' . $varian->file_path))) {
-                @unlink(public_path('assets/file_digital/' . $varian->file_path));
+            if ($varian->file_path) {
+                $privateFile = storage_path('app/private/file_digital/' . $varian->file_path);
+                $publicFile = public_path('assets/file_digital/' . $varian->file_path);
+                if (file_exists($privateFile)) {
+                    @unlink($privateFile);
+                }
+                if (file_exists($publicFile)) {
+                    @unlink($publicFile);
+                }
             }
 
             $varian->delete();

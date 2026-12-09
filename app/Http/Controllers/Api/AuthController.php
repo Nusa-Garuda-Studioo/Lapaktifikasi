@@ -26,11 +26,10 @@ class AuthController extends ApiController
         $icons = [];
 
         foreach ($contents as $item) {
-            if ($item == 'avatar-admin.png') {
+            if (in_array($item, ['avatar-admin.png', 'avatar-admin.webp'], true)) {
                 continue;
-            } else {
-                $icons[] = $item;
             }
+            $icons[] = $item;
         }
 
         if (empty($icons)) return 'default.png';
@@ -131,7 +130,6 @@ class AuthController extends ApiController
 
         CustomerModel::create([
             'user_id' => $newUser->id,
-            'nama_customer' => $request->name,
             'nomor_telepon' => $request->no_whatsapp,
             'direferensikan_oleh' => $referrer?->id,
         ]);
@@ -189,7 +187,8 @@ class AuthController extends ApiController
             $request->only('email', 'password', 'password_confirmation', 'token'),
             function (User $user, string $password) {
                 $user->forceFill([
-                    'password' => Hash::make($password)
+                    'password' => Hash::make($password),
+                    'must_change_password' => false,
                 ])->setRememberToken(Str::random(60));
 
                 $user->save();

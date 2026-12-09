@@ -2,70 +2,94 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PembelianStatus;
+use App\Exceptions\PaymentGatewayException;
+use App\Exceptions\PaymentValidationException;
+use App\Mail\MailProdukBeli;
 use App\Models\BeliProdukModel;
-use App\Models\ProdukModel;
-use App\Models\User;
 use App\Models\CustomerModel;
 use App\Models\PembayaranModel;
-use Illuminate\Http\Request;
-use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Cache;
-use App\Mail\MailProdukBeli;
+use App\Models\Pembelian;
+use App\Models\ProdukModel;
+use App\Models\User;
+use App\Models\VarianLayanan;
+use App\Services\Gateways\PakasirGateway;
+use App\Services\Gateways\PaymentGatewayFactory;
+use App\Services\Gateways\TriPayGateway;
+use App\Services\PaymentChannelCatalogService;
 use App\Services\PaymentProcessingService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 
 class PembayaranController extends Controller
 {
+    protected PaymentProcessingService $paymentProcessor;
+    protected PaymentChannelCatalogService $channelCatalog;
 
-    protected $paymentProcessor;
-
-    public function __construct(PaymentProcessingService $paymentProcessor)
-    {
+    public function __construct(
+        PaymentProcessingService $paymentProcessor,
+        PaymentChannelCatalogService $channelCatalog
+    ) {
         $this->paymentProcessor = $paymentProcessor;
+        $this->channelCatalog = $channelCatalog;
     }
 
-    private function syncTransactionStatus(string $order_id, $beli_produk = null)
+    private function syncTransactionStatus(string $order_id, $beli_produk = null, bool $force = false)
     {
         $cacheKey = 'sync_status_' . $order_id;
-        if (Cache::has($cacheKey)) {
+        if (!$force && Cache::has($cacheKey)) {
             return null;
         }
-        Cache::put($cacheKey, true, 20); // Cooldown 20 detik untuk mencegah API blocking delay
+        Cache::put($cacheKey, true, 20);
 
-        // 1. Check if the order is for a Premium Account (Pembelian)
-        $pembelian = \App\Models\Pembelian::where('order_id', $order_id)->first();
+        // 1. Premium / Digital order (Pembelian)
+        $pembelian = Pembelian::where('order_id', $order_id)->first();
         if ($pembelian) {
-            if ($pembelian->status == \App\Enums\PembelianStatus::SUCCESS) {
+            if ($pembelian->status === PembelianStatus::SUCCESS) {
                 return $pembelian;
             }
 
+            // Jika belum ada transaksi aktif di gateway manapun, jangan panggil API gateway sia-sia
+            if (empty($pembelian->gateway_reference) && empty($pembelian->payment_gateway)) {
+                if ($pembelian->reserved_until && $pembelian->reserved_until < now()) {
+                    $this->paymentProcessor->markAsFailed($pembelian, 'expire', 'system');
+                }
+                return $pembelian->fresh();
+            }
+
+            $gatewayName = $pembelian->payment_gateway ?: 'midtrans';
+
             try {
-                $gatewayName = $pembelian->payment_gateway ?? 'midtrans';
-                $gateway = \App\Services\Gateways\PaymentGatewayFactory::make($gatewayName);
-                $statusData = $gateway->verifyStatus($order_id, (int)$pembelian->harga_saat_beli);
-                
-                if ($statusData['status'] === \App\Enums\PembelianStatus::SUCCESS) {
+                $gateway = PaymentGatewayFactory::make($gatewayName);
+                $statusData = $gateway->verifyStatus($order_id, (int) round((float) $pembelian->harga_saat_beli));
+
+                if ($statusData['status'] === PembelianStatus::SUCCESS) {
                     $this->paymentProcessor->markAsSuccess($pembelian, [
-                        'payment_type' => $statusData['payment_type'] ?? 'unknown',
+                        'payment_type' => $statusData['payment_type'] ?? $gatewayName,
                         'payment_gateway' => $gatewayName,
                         'gross_amount' => $statusData['gross_amount'] ?? $pembelian->harga_saat_beli,
                         'transaction_id' => $statusData['transaction_id'] ?? null,
                     ]);
-                } elseif (in_array($statusData['status'], [\App\Enums\PembelianStatus::FAILED, \App\Enums\PembelianStatus::EXPIRED])) {
+                } elseif (in_array($statusData['status'], [PembelianStatus::FAILED, PembelianStatus::EXPIRED], true)) {
                     $this->paymentProcessor->markAsFailed($pembelian, $statusData['status']->value ?? 'failed', $gatewayName);
                 } elseif ($pembelian->reserved_until && $pembelian->reserved_until < now()) {
                     $this->paymentProcessor->markAsFailed($pembelian, 'expire', $gatewayName);
                 }
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 if ($pembelian->reserved_until && $pembelian->reserved_until < now()) {
-                    $this->paymentProcessor->markAsFailed($pembelian, 'expire', $pembelian->payment_gateway ?? 'unknown');
+                    $this->paymentProcessor->markAsFailed($pembelian, 'expire', $gatewayName);
                 }
             }
 
-            return $pembelian;
+            return $pembelian->fresh();
         }
 
-        // 2. Otherwise fall back to old ZIP product order
+        // 2. Fallback Legacy ZIP order
         if (!$beli_produk) {
             $beli_produk = BeliProdukModel::where('order_id', $order_id)->first();
         }
@@ -75,45 +99,45 @@ class PembayaranController extends Controller
         }
 
         try {
-            $gateway = \App\Services\Gateways\PaymentGatewayFactory::make('midtrans');
+            $gateway = PaymentGatewayFactory::make('midtrans');
             $statusData = $gateway->verifyStatus($order_id);
-            if ($statusData['status'] === \App\Enums\PembelianStatus::SUCCESS) {
+            if ($statusData['status'] === PembelianStatus::SUCCESS) {
                 $tanggal_saat_ini = date('Y-m-d');
 
-                $pembayaranExists = PembayaranModel::where('order_id', $order_id)->exists();
-                if (!$pembayaranExists) {
+                if (!PembayaranModel::where('order_id', $order_id)->exists()) {
                     PembayaranModel::create([
                         'total' => $statusData['gross_amount'],
                         'metode' => $statusData['payment_type'] ?? 'midtrans',
-                        'order_id' => $order_id
+                        'order_id' => $order_id,
                     ]);
                 }
 
                 $beli_produk->update([
                     'status' => 'success',
-                    'tanggal_transaksi' => $tanggal_saat_ini
+                    'tanggal_transaksi' => $tanggal_saat_ini,
                 ]);
 
-                // Send email
                 $produk = ProdukModel::find($beli_produk->produk_id);
                 $user = User::find($beli_produk->user_id);
 
-                try {
-                    Mail::to($user->email)->send(new MailProdukBeli(
-                        $user->name,
-                        $produk->nama_produk,
-                        $produk->deskripsi,
-                        $status->gross_amount,
-                        $order_id
-                    ));
-                } catch (\Exception $mailEx) {
-                    \Log::error('Failed to send mail in syncTransactionStatus: ' . $mailEx->getMessage());
+                if ($user && $produk) {
+                    try {
+                        Mail::to($user->email)->send(new MailProdukBeli(
+                            $user->name,
+                            $produk->nama_produk,
+                            $produk->deskripsi,
+                            $statusData['gross_amount'] ?? $beli_produk->harga_beli,
+                            $order_id
+                        ));
+                    } catch (\Throwable $mailEx) {
+                        Log::error('Failed to send mail in syncTransactionStatus: ' . $mailEx->getMessage());
+                    }
                 }
-            } elseif (in_array($statusData['raw_status'], ['deny', 'expire', 'cancel'])) {
+            } elseif (in_array($statusData['raw_status'] ?? '', ['deny', 'expire', 'cancel'], true)) {
                 $beli_produk->update(['status' => 'deny']);
             }
-        } catch (\Exception $e) {
-            // Ignored, order_id might not exist on Midtrans yet
+        } catch (\Throwable $e) {
+            // Order might not exist on Midtrans yet
         }
 
         return $beli_produk;
@@ -126,224 +150,513 @@ class PembayaranController extends Controller
 
     public function metode_pembayaran(Request $request, string $order_id)
     {
-        $id = session('id');
+        $user = Auth::user() ?? (session()->has('id') ? User::find(session('id')) : null);
+        if (!$user) {
+            return redirect()->route('login')->with('error', 'Silakan masuk terlebih dahulu untuk melanjutkan pembayaran.');
+        }
 
-        // Check if the order is for a Premium Account (Pembelian)
-        $pembelian = \App\Models\Pembelian::where('order_id', $order_id)->first();
+        $pembelian = Pembelian::where('order_id', $order_id)->first();
         if ($pembelian) {
             $this->authorize('view', $pembelian);
-            // Sync status with Midtrans first
-            $this->syncTransactionStatus($order_id);
 
-            // Re-fetch
-            $pembelian = \App\Models\Pembelian::where('order_id', $order_id)->first();
-
-            if ($pembelian->status == \App\Enums\PembelianStatus::SUCCESS) {
-                return redirect()->route('premium.riwayat')->with('success', 'Pembayaran berhasil dikonfirmasi.');
+            // Force sync jika waktu reservasi sudah lewat atau diminta manual refresh agar tidak salah expire pesanan lunas
+            $isOverdue = $pembelian->reserved_until && $pembelian->reserved_until < now();
+            $forceSync = $isOverdue || $request->boolean('refresh');
+            if ($pembelian->status === PembelianStatus::PENDING && (!empty($pembelian->gateway_reference) || $isOverdue)) {
+                $this->syncTransactionStatus($order_id, null, $forceSync);
             }
 
-            if (in_array($pembelian->status, [\App\Enums\PembelianStatus::EXPIRED, \App\Enums\PembelianStatus::CANCELLED, \App\Enums\PembelianStatus::FAILED]) || ($pembelian->reserved_until && $pembelian->reserved_until < now())) {
-                if ($pembelian->status == \App\Enums\PembelianStatus::PENDING) {
-                    $this->paymentProcessor->markAsFailed($pembelian, 'expire', $pembelian->payment_gateway ?? 'unknown');
+            $pembelian = Pembelian::where('order_id', $order_id)->first();
+
+            if ($pembelian->status === PembelianStatus::SUCCESS) {
+                return redirect()->route('premium.riwayat')->with('success', 'Pembayaran berhasil dikonfirmasi. Pesanan Anda sudah aktif.');
+            }
+
+            if (
+                in_array($pembelian->status, [PembelianStatus::EXPIRED, PembelianStatus::CANCELLED, PembelianStatus::FAILED], true)
+                || ($pembelian->reserved_until && $pembelian->reserved_until < now())
+            ) {
+                if ($pembelian->status === PembelianStatus::PENDING) {
+                    $this->paymentProcessor->markAsFailed($pembelian, 'expire', $pembelian->payment_gateway ?? 'system');
                 }
-                return redirect()->route('premium.riwayat')->with('error', 'Batas waktu pembayaran untuk transaksi ini telah habis (transaksi dibatalkan).');
+                return redirect()->route('premium.riwayat')
+                    ->with('error', 'Batas waktu pembayaran untuk pesanan ini telah habis sehingga transaksi dibatalkan otomatis. Silakan buat pesanan baru.');
             }
 
-            $user = User::find($id);
             $nomorTeleponCustomer = CustomerModel::where('user_id', $user->id)->first();
-            $varian = \App\Models\VarianLayanan::findOrFail($pembelian->id_varian);
+            $varian = VarianLayanan::with('tipeLayanan.produk')->findOrFail($pembelian->id_varian);
             $tipe = $varian->tipeLayanan;
             $produk = $tipe->produk;
 
             $pathId = $pembelian->order_id;
             $orderIdProduk = $pembelian->order_id;
-            
             $reserved_expired_at = $pembelian->reserved_until;
-            
+
             $hasActiveTransaction = false;
             $tripayActiveDetail = null;
+            $tripayDetailLoadError = false;
+            $pakasirRedirectUrl = null;
 
-            if ($pembelian->payment_gateway === 'pakasir' && $pembelian->gateway_reference && $reserved_expired_at > now()) {
-                $hasActiveTransaction = true;
-            } elseif ($pembelian->payment_gateway === 'tripay' && $pembelian->gateway_reference && $reserved_expired_at > now()) {
+            if ($pembelian->payment_gateway === 'pakasir' && $pembelian->gateway_reference && $reserved_expired_at && $reserved_expired_at->isFuture()) {
                 $hasActiveTransaction = true;
                 try {
-                    $tripayGateway = \App\Services\Gateways\PaymentGatewayFactory::make('tripay');
-                    $tripayActiveDetail = $tripayGateway->verifyStatus($pembelian->order_id, (int)$pembelian->harga_saat_beli);
-                } catch (\Exception $e) {
-                    \Illuminate\Support\Facades\Log::warning('Failed to load active TriPay transaction details: ' . $e->getMessage());
+                    $pakasirRedirectUrl = (new PakasirGateway())->buildRedirectUrl($pembelian);
+                } catch (\Throwable $e) {
+                    Log::warning('Failed to build active Pakasir redirect URL: ' . $e->getMessage());
+                }
+            } elseif ($pembelian->payment_gateway === 'tripay' && $pembelian->gateway_reference && $reserved_expired_at && $reserved_expired_at->isFuture()) {
+                $hasActiveTransaction = true;
+                try {
+                    $tripayGateway = PaymentGatewayFactory::make('tripay');
+                    $tripayActiveDetail = $tripayGateway->verifyStatus($pembelian->order_id, (int) round((float) $pembelian->harga_saat_beli));
+                    if (empty($tripayActiveDetail['raw_response'])) {
+                        $tripayDetailLoadError = true;
+                    }
+                } catch (\Throwable $e) {
+                    $tripayDetailLoadError = true;
+                    Log::warning('Failed to load active TriPay transaction details: ' . $e->getMessage());
                 }
             }
 
             $tripayChannels = [];
-            try {
-                $tripayGateway = new \App\Services\Gateways\TriPayGateway();
-                $tripayChannels = $tripayGateway->getPaymentChannels();
-            } catch (\Exception $e) {
-                // ignore
+            $paymentCatalog = null;
+            if (!$hasActiveTransaction) {
+                $paymentCatalog = $this->channelCatalog->buildForOrder((int) round((float) $pembelian->harga_saat_beli));
+                if (in_array('tripay', $paymentCatalog['active_gateways'], true)) {
+                    try {
+                        $tripayChannels = (new TriPayGateway())->getPaymentChannels();
+                    } catch (\Throwable $e) {
+                        $tripayChannels = [];
+                    }
+                }
             }
 
             return view('pembayaran.metode_pembayaran', compact(
-                'produk', 'pathId', 'orderIdProduk', 'user', 'nomorTeleponCustomer', 
-                'pembelian', 'varian', 'reserved_expired_at', 'hasActiveTransaction',
-                'tripayActiveDetail', 'tripayChannels'
+                'produk',
+                'pathId',
+                'orderIdProduk',
+                'user',
+                'nomorTeleponCustomer',
+                'pembelian',
+                'varian',
+                'reserved_expired_at',
+                'hasActiveTransaction',
+                'tripayActiveDetail',
+                'tripayDetailLoadError',
+                'pakasirRedirectUrl',
+                'tripayChannels',
+                'paymentCatalog'
             ));
         }
 
-        // Old ZIP product order code follows...
+        // Legacy ZIP product order fallback
         $beli_produk = BeliProdukModel::where('order_id', $order_id)->first();
-
         if (!$beli_produk) {
-            return redirect()->route('premium.riwayat')->with('error', 'Order tidak ditemukan.');
+            return redirect()->route('premium.riwayat')->with('error', 'Pesanan tidak ditemukan.');
         }
 
         if ($beli_produk->status == 'success') {
             return redirect()->route('premium.riwayat')->with('success', 'Pembayaran berhasil dikonfirmasi.');
-        } else {
-            $produk = ProdukModel::find($beli_produk->produk_id);
-            $user = User::find($id);
-            $nomorTeleponCustomer = CustomerModel::where('user_id', $user->id)->first();
-
-            $items = array(
-                array(
-                    'id' => $produk->id_produk,
-                    'price' => $produk->harga,
-                    'quantity' => $beli_produk->qty,
-                    'name' => $produk->nama_produk
-                )
-            );
-
-            $params = array(
-                'item_details' => $items,
-                'transaction_details' => array(
-                    'order_id' => $beli_produk->order_id,
-                    'gross_amount' => $produk->harga,
-                ),
-                'customer_details' => array(
-                    'first_name' => $user->name,
-                    'phone' => $nomorTeleponCustomer->nomor_telepon,
-                ),
-                'callbacks' => array(
-                    'finish' => route('bukti_pembayaran.status', ['order_id' => $beli_produk->order_id])
-                )
-            );
-
-            $pathId = $beli_produk->order_id;
-            $orderIdProduk = $beli_produk->order_id;
-
-            try {
-                $snapToken = \Midtrans\Snap::getSnapToken($params);
-            } catch (\Exception $e) {
-                if (str_contains($e->getMessage(), 'has already been taken')) {
-                    try {
-                        $status = \Midtrans\Transaction::status($orderIdProduk);
-                        if ($status->transaction_status == 'pending') {
-                            return redirect()->route('premium.riwayat')->with('error', 'Pembayaran sedang ditangguhkan (pending) di Midtrans. Harap selesaikan pembayaran Anda.');
-                        }
-                    } catch (\Exception $statusEx) {
-                        // ignore status check failure
-                    }
-                }
-                return redirect()->route('premium.riwayat')->with('error', 'Gagal memproses pembayaran Midtrans: ' . $e->getMessage());
-            }
-
-            return view('pembayaran.metode_pembayaran', compact('produk', 'snapToken', 'pathId', 'orderIdProduk', 'user', 'nomorTeleponCustomer'));
         }
+
+        $produk = ProdukModel::find($beli_produk->produk_id);
+        $nomorTeleponCustomer = CustomerModel::where('user_id', $user->id)->first();
+
+        \Midtrans\Config::$serverKey = (string) config('midtrans.server_key', '');
+        \Midtrans\Config::$isProduction = (bool) config('midtrans.is_production', false);
+        \Midtrans\Config::$isSanitized = true;
+        \Midtrans\Config::$is3ds = true;
+
+        $params = [
+            'item_details' => [[
+                'id' => (string) $produk->id_produk,
+                'price' => (int) round((float) $produk->harga),
+                'quantity' => (int) ($beli_produk->qty ?? 1),
+                'name' => Str::limit((string) $produk->nama_produk, 47, '...'),
+            ]],
+            'transaction_details' => [
+                'order_id' => $beli_produk->order_id,
+                'gross_amount' => (int) round((float) $produk->harga),
+            ],
+            'customer_details' => [
+                'first_name' => $user->name,
+                'email' => $user->email,
+                'phone' => $nomorTeleponCustomer?->nomor_telepon ?? '',
+            ],
+            'callbacks' => [
+                'finish' => route('bukti_pembayaran.status', ['order_id' => $beli_produk->order_id]),
+            ],
+        ];
+
+        $pathId = $beli_produk->order_id;
+        $orderIdProduk = $beli_produk->order_id;
+
+        try {
+            $snapToken = \Midtrans\Snap::getSnapToken($params);
+        } catch (\Throwable $e) {
+            if (str_contains($e->getMessage(), 'has already been taken')) {
+                try {
+                    $status = \Midtrans\Transaction::status($orderIdProduk);
+                    if ($status->transaction_status == 'pending') {
+                        return redirect()->route('premium.riwayat')->with('error', 'Pembayaran sedang menunggu penyelesaian di Midtrans.');
+                    }
+                } catch (\Throwable $statusEx) {
+                    // ignore
+                }
+            }
+            return redirect()->route('premium.riwayat')->with('error', 'Layanan Midtrans sedang mengalami kendala. Silakan coba lagi beberapa saat lagi.');
+        }
+
+        return view('pembayaran.metode_pembayaran', compact('produk', 'snapToken', 'pathId', 'orderIdProduk', 'user', 'nomorTeleponCustomer'));
     }
 
     public function generate_transaksi(Request $request, string $order_id)
     {
-        $id = session('id');
-        $pembelian = \App\Models\Pembelian::where('order_id', $order_id)->first();
-        
+        $pembelian = Pembelian::where('order_id', $order_id)->first();
         if (!$pembelian) {
-            return response()->json(['error' => 'Pesanan tidak ditemukan.'], 404);
+            return response()->json([
+                'success' => false,
+                'error_category' => 'payment_rule',
+                'error_code' => 'ORDER_NOT_FOUND',
+                'title' => 'Pesanan Tidak Ditemukan',
+                'error' => 'Data pesanan tidak ditemukan atau sudah dihapus.',
+                'message' => 'Data pesanan tidak ditemukan atau sudah dihapus.',
+            ], 404);
         }
 
         $this->authorize('view', $pembelian);
 
-        $gateway_name = strtolower($request->input('gateway', 'midtrans'));
-
-        if (!\App\Models\SettingWebsite::isGatewayActive($gateway_name)) {
+        // Guard status transaksi sebelum membuat pembayaran di gateway
+        if ($pembelian->status === PembelianStatus::SUCCESS) {
             return response()->json([
-                'error' => 'Gateway pembayaran ' . strtoupper($gateway_name) . ' sedang dinonaktifkan oleh admin.'
+                'success' => false,
+                'error_category' => 'payment_rule',
+                'error_code' => 'ORDER_ALREADY_PAID',
+                'title' => 'Pesanan Sudah Dibayar',
+                'error' => 'Pesanan ini sudah berhasil dibayar sebelumnya.',
+                'message' => 'Pesanan ini sudah berhasil dibayar sebelumnya.',
+                'redirect_url' => route('premium.riwayat'),
+            ], 409);
+        }
+
+        if (
+            $pembelian->status !== PembelianStatus::PENDING
+            || ($pembelian->reserved_until && $pembelian->reserved_until->isPast())
+        ) {
+            if ($pembelian->status === PembelianStatus::PENDING) {
+                $this->syncTransactionStatus($order_id, null, true);
+                $pembelian->refresh();
+                if ($pembelian->status === PembelianStatus::SUCCESS) {
+                    return response()->json([
+                        'success' => false,
+                        'error_category' => 'payment_rule',
+                        'error_code' => 'ORDER_ALREADY_PAID',
+                        'title' => 'Pesanan Sudah Dibayar',
+                        'error' => 'Pembayaran Anda baru saja terkonfirmasi lunas.',
+                        'message' => 'Pembayaran Anda baru saja terkonfirmasi lunas.',
+                        'redirect_url' => route('premium.riwayat'),
+                    ], 409);
+                }
+                $this->paymentProcessor->markAsFailed($pembelian, 'expire', $pembelian->payment_gateway ?? 'system');
+            }
+
+            return response()->json([
+                'success' => false,
+                'error_category' => 'payment_rule',
+                'error_code' => 'ORDER_EXPIRED',
+                'title' => 'Batas Waktu Pesanan Berakhir',
+                'error' => 'Waktu pembayaran untuk pesanan ini telah habis dan pesanan dibatalkan otomatis.',
+                'message' => 'Waktu pembayaran untuk pesanan ini telah habis dan pesanan dibatalkan otomatis.',
+                'suggestion' => 'Silakan kembali ke katalog untuk membuat pesanan baru.',
+                'redirect_url' => route('premium.katalog'),
             ], 422);
         }
-        
-        // Prevent re-creating if active Pakasir transaction exists
-        if ($gateway_name === 'pakasir' && $pembelian->payment_gateway === 'pakasir' && $pembelian->gateway_reference && $pembelian->reserved_until > now()) {
-            return response()->json(['success' => true, 'gateway' => 'pakasir']);
-        }
 
-        // Prevent re-creating if active TriPay transaction exists
-        if ($gateway_name === 'tripay' && $pembelian->payment_gateway === 'tripay' && $pembelian->gateway_reference && $pembelian->reserved_until > now()) {
-            return response()->json(['success' => true, 'gateway' => 'tripay']);
-        }
+        $gateway_name = strtolower(trim((string) $request->input('gateway', 'tripay')));
+        $channel = strtoupper(trim((string) $request->input('channel', 'QRIS')));
+        $amount = (int) round((float) $pembelian->harga_saat_beli);
 
-        $pembelian->payment_gateway = $gateway_name;
-        $pembelian->save();
-
+        // Validasi status aktif gateway, ketersediaan channel, dan batas min/max nominal
         try {
-            if ($gateway_name === 'pakasir') {
-                $slug = config('pakasir.project_slug');
-                $amount = (int) $pembelian->harga_saat_beli;
-                $returnUrl = urlencode(route('checkout.status', ['invoice_number' => $order_id]));
-                $redirectUrl = rtrim(config('pakasir.base_url', 'https://app.pakasir.com'), '/') . "/pay/{$slug}/{$amount}?order_id={$order_id}&redirect={$returnUrl}";
-                
-                $pembelian->gateway_reference = 'redirect';
-                $pembelian->save();
-                
+            $this->channelCatalog->validateSelection($gateway_name, $channel, $amount);
+        } catch (PaymentValidationException $e) {
+            return response()->json($e->toResponseArray(), $e->httpStatus);
+        }
+
+        // Reuse transaksi aktif jika user mengklik metode yang sama
+        if ($gateway_name === 'pakasir' && $pembelian->payment_gateway === 'pakasir' && $pembelian->gateway_reference && $pembelian->reserved_until && $pembelian->reserved_until->isFuture()) {
+            try {
+                $redirectUrl = (new PakasirGateway())->buildRedirectUrl($pembelian);
                 return response()->json([
                     'success' => true,
                     'gateway' => 'pakasir',
-                    'redirect_url' => $redirectUrl
+                    'redirect_url' => $redirectUrl,
                 ]);
-            } elseif ($gateway_name === 'tripay') {
-                $channel = $request->input('channel', 'QRIS');
-                $gateway = \App\Services\Gateways\PaymentGatewayFactory::make('tripay');
+            } catch (PaymentGatewayException $e) {
+                $alt = $this->channelCatalog->findAlternativeOption('pakasir', 'qris', $amount);
+                $payload = $e->toResponseArray();
+                $payload['recommended_option'] = $alt;
+                return response()->json($payload, $e->httpStatus);
+            }
+        }
+
+        if ($gateway_name === 'tripay' && $pembelian->payment_gateway === 'tripay' && $pembelian->gateway_reference && $pembelian->reserved_until && $pembelian->reserved_until->isFuture()) {
+            return response()->json(['success' => true, 'gateway' => 'tripay']);
+        }
+
+        try {
+            if ($gateway_name === 'pakasir') {
+                $pakasir = new PakasirGateway();
+                $redirectUrl = $pakasir->buildRedirectUrl($pembelian);
+
+                $pembelian->update([
+                    'payment_gateway' => 'pakasir',
+                    'gateway_reference' => 'redirect',
+                ]);
+
+                return response()->json([
+                    'success' => true,
+                    'gateway' => 'pakasir',
+                    'redirect_url' => $redirectUrl,
+                ]);
+            }
+
+            if ($gateway_name === 'tripay') {
+                $gateway = PaymentGatewayFactory::make('tripay');
                 $transactionData = $gateway->createTransaction($pembelian, $channel);
 
                 return response()->json([
                     'success' => true,
                     'gateway' => 'tripay',
-                    'data' => $transactionData
-                ]);
-            } else {
-                $gateway = \App\Services\Gateways\PaymentGatewayFactory::make($gateway_name);
-                $transactionData = $gateway->createTransaction($pembelian, 'qris');
-                
-                return response()->json([
-                    'success' => true,
-                    'gateway' => 'midtrans',
-                    'snapToken' => $transactionData['token'] ?? null
+                    'data' => $transactionData,
                 ]);
             }
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error('generate_transaksi error', [
+
+            $gateway = PaymentGatewayFactory::make($gateway_name);
+            $transactionData = $gateway->createTransaction($pembelian, 'qris');
+
+            return response()->json([
+                'success' => true,
+                'gateway' => 'midtrans',
+                'snapToken' => $transactionData['token'] ?? null,
+            ]);
+        } catch (PaymentValidationException $e) {
+            $payload = $e->toResponseArray();
+            if (empty($payload['recommended_option'])) {
+                $payload['recommended_option'] = $this->channelCatalog->findAlternativeOption($gateway_name, $channel, $amount);
+            }
+            return response()->json($payload, $e->httpStatus);
+        } catch (PaymentGatewayException $e) {
+            Log::error('generate_transaksi gateway error', [
                 'order_id' => $order_id,
                 'gateway' => $gateway_name,
-                'error' => $e->getMessage()
+                'channel' => $channel,
+                'code' => $e->errorCode,
+                'detail' => $e->technicalDetail ?? $e->getMessage(),
             ]);
-            return response()->json(['error' => 'Pembayaran gagal dibuat, silakan coba lagi.'], 500);
+
+            $payload = $e->toResponseArray();
+            $alt = $this->channelCatalog->findAlternativeOption($gateway_name, $channel, $amount);
+            $payload['recommended_option'] = $alt;
+            if ($alt && empty($payload['suggestion'])) {
+                $payload['suggestion'] = 'Gunakan ' . $alt['name'] . ' sebagai metode pembayaran alternatif.';
+            }
+
+            return response()->json($payload, $e->httpStatus);
+        } catch (\Throwable $e) {
+            Log::error('generate_transaksi unexpected error', [
+                'order_id' => $order_id,
+                'gateway' => $gateway_name,
+                'channel' => $channel,
+                'error' => $e->getMessage(),
+            ]);
+
+            $alt = $this->channelCatalog->findAlternativeOption($gateway_name, $channel, $amount);
+
+            return response()->json([
+                'success' => false,
+                'error_category' => 'system_gateway',
+                'error_code' => 'SYSTEM_INTERNAL_ERROR',
+                'title' => 'Gangguan Sistem Pembayaran',
+                'error' => 'Terjadi kendala teknis di server saat menyiapkan tagihan pembayaran (bukan kesalahan saldo atau data Anda).',
+                'message' => 'Terjadi kendala teknis di server saat menyiapkan tagihan pembayaran (bukan kesalahan saldo atau data Anda).',
+                'suggestion' => $alt
+                    ? 'Silakan coba lagi atau pindah ke ' . $alt['name'] . '.'
+                    : 'Silakan coba beberapa saat lagi atau hubungi admin.',
+                'recommended_option' => $alt,
+            ], 500);
         }
+    }
+
+    /**
+     * Reset transaksi gateway aktif agar pembeli dapat mengganti metode pembayaran tanpa menunggu 15 menit.
+     */
+    public function switch_metode(Request $request, string $order_id)
+    {
+        $pembelian = Pembelian::where('order_id', $order_id)->first();
+        if (!$pembelian) {
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'error' => 'Pesanan tidak ditemukan.'], 404)
+                : redirect()->route('premium.riwayat')->with('error', 'Pesanan tidak ditemukan.');
+        }
+
+        $this->authorize('view', $pembelian);
+
+        // Pastikan pesanan belum benar-benar dibayar di gateway sebelum mengganti metode
+        $this->syncTransactionStatus($order_id, null, true);
+        $pembelian->refresh();
+
+        if ($pembelian->status === PembelianStatus::SUCCESS) {
+            return $request->expectsJson()
+                ? response()->json([
+                    'success' => false,
+                    'error_code' => 'ORDER_ALREADY_PAID',
+                    'error' => 'Pembayaran untuk pesanan ini sudah lunas. Anda akan dialihkan ke riwayat pesanan.',
+                    'redirect_url' => route('premium.riwayat'),
+                ], 409)
+                : redirect()->route('premium.riwayat')->with('success', 'Pembayaran Anda sudah terkonfirmasi lunas.');
+        }
+
+        if ($pembelian->status !== PembelianStatus::PENDING || ($pembelian->reserved_until && $pembelian->reserved_until->isPast())) {
+            return $request->expectsJson()
+                ? response()->json([
+                    'success' => false,
+                    'error_code' => 'ORDER_EXPIRED',
+                    'error' => 'Batas waktu pesanan sudah berakhir.',
+                    'redirect_url' => route('premium.riwayat'),
+                ], 422)
+                : redirect()->route('premium.riwayat')->with('error', 'Batas waktu pesanan sudah berakhir.');
+        }
+
+        $oldGateway = $pembelian->payment_gateway;
+        $amount = (int) round((float) $pembelian->harga_saat_beli);
+
+        if (in_array($oldGateway, ['pakasir', 'midtrans'], true) && !empty($pembelian->gateway_reference)) {
+            try {
+                PaymentGatewayFactory::make($oldGateway)->cancelTransaction($pembelian->order_id, $amount);
+            } catch (\Throwable $e) {
+                Log::info('Best-effort gateway cancel during switch_metode failed', [
+                    'order_id' => $pembelian->order_id,
+                    'gateway' => $oldGateway,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        // Rotasi order_id saat ganti metode agar tidak bentrok merchant_ref / order_id lama di gateway
+        $newOrderId = (string) Str::ulid();
+        $pembelian->update([
+            'order_id' => $newOrderId,
+            'payment_gateway' => null,
+            'gateway_reference' => null,
+        ]);
+
+        Cache::forget('sync_status_' . $order_id);
+
+        $redirectUrl = route('metode_pembayaran', $newOrderId);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Silakan pilih metode pembayaran yang baru.',
+                'redirect_url' => $redirectUrl,
+            ]);
+        }
+
+        return redirect($redirectUrl)->with('success', 'Silakan pilih metode pembayaran lain.');
+    }
+
+    /**
+     * Batalkan pesanan PENDING oleh pembeli dan lepaskan reservasi stok segera.
+     */
+    public function batalkan_pesanan(Request $request, string $order_id)
+    {
+        $pembelian = Pembelian::where('order_id', $order_id)->first();
+        if (!$pembelian) {
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'error' => 'Pesanan tidak ditemukan.'], 404)
+                : redirect()->route('premium.riwayat')->with('error', 'Pesanan tidak ditemukan.');
+        }
+
+        $this->authorize('view', $pembelian);
+
+        $this->syncTransactionStatus($order_id, null, true);
+        $pembelian->refresh();
+
+        if ($pembelian->status === PembelianStatus::SUCCESS) {
+            return $request->expectsJson()
+                ? response()->json([
+                    'success' => false,
+                    'error' => 'Pesanan ini sudah lunas sehingga tidak dapat dibatalkan.',
+                    'redirect_url' => route('premium.riwayat'),
+                ], 409)
+                : redirect()->route('premium.riwayat')->with('success', 'Pesanan ini sudah terkonfirmasi lunas.');
+        }
+
+        if ($pembelian->status === PembelianStatus::PENDING) {
+            if (!empty($pembelian->payment_gateway) && !empty($pembelian->gateway_reference)) {
+                try {
+                    PaymentGatewayFactory::make($pembelian->payment_gateway)
+                        ->cancelTransaction($pembelian->order_id, (int) round((float) $pembelian->harga_saat_beli));
+                } catch (\Throwable $e) {
+                    // Best-effort cancel on gateway
+                }
+            }
+
+            $this->paymentProcessor->markAsFailed($pembelian, 'cancelled', $pembelian->payment_gateway ?? 'customer');
+        }
+
+        $redirectUrl = route('premium.riwayat');
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Pesanan berhasil dibatalkan.',
+                'redirect_url' => $redirectUrl,
+            ]);
+        }
+
+        return redirect($redirectUrl)->with('success', 'Pesanan berhasil dibatalkan.');
     }
 
     public function checkoutFee(Request $request, string $order_id)
     {
         abort_unless(config('features.checkout_breakdown'), 404);
-        $order = \App\Models\Pembelian::where('order_id', $order_id)->firstOrFail();
+        $order = Pembelian::where('order_id', $order_id)->firstOrFail();
         $this->authorize('view', $order);
         $validated = $request->validate(['channel' => ['required', 'string', 'regex:/^[A-Za-z0-9_]{1,30}$/']]);
-        $gateway = new \App\Services\Gateways\TriPayGateway();
+        $channelCode = strtoupper($validated['channel']);
+        $amount = (int) round((float) $order->harga_saat_beli);
+
+        // Cek kelayakan batas nominal channel terlebih dahulu agar user mendapat alasan spesifik (422)
         try {
-            $fee = $gateway->calculateCustomerFee($validated['channel'], (int) $order->harga_saat_beli);
+            $matched = $this->channelCatalog->validateSelection('tripay', $channelCode, $amount);
+        } catch (PaymentValidationException $e) {
+            return response()->json($e->toResponseArray(), $e->httpStatus);
+        }
+
+        $gateway = new TriPayGateway();
+        $fee = null;
+        try {
+            $fee = $gateway->calculateCustomerFee($channelCode, $amount);
         } catch (\Throwable $e) {
-            return response()->json(['message' => 'Biaya gateway belum tersedia.'], 503);
+            $fee = null;
         }
+
+        if ($fee === null && isset($matched['estimated_fee']) && is_numeric($matched['estimated_fee'])) {
+            $fee = (int) $matched['estimated_fee'];
+        }
+
         if ($fee === null) {
-            return response()->json(['message' => 'Biaya gateway belum tersedia.'], 503);
+            return response()->json([
+                'message' => 'Estimasi biaya admin gateway belum tersedia sementara.',
+            ], 503);
         }
-        return response()->json(['fee' => $fee, 'total' => (int) $order->harga_saat_beli + $fee]);
+
+        return response()->json([
+            'fee' => $fee,
+            'total' => $amount + $fee,
+        ]);
     }
 
     public function download_bukti_pembayaran(string $order_id)
@@ -357,11 +670,11 @@ class PembayaranController extends Controller
             abort(401, 'Unauthenticated.');
         }
 
-        $pembelian = \App\Models\Pembelian::where('order_id', $order_id)->first();
+        $pembelian = Pembelian::where('order_id', $order_id)->first();
         if ($pembelian) {
             $this->authorize('view', $pembelian);
         } else {
-            $beliProduk = \App\Models\BeliProdukModel::where('order_id', $order_id)->first();
+            $beliProduk = BeliProdukModel::where('order_id', $order_id)->first();
             if (!$beliProduk || ($beliProduk->user_id != $user->id && $user->role_id != 1)) {
                 abort(403, 'Unauthorized access.');
             }
@@ -381,13 +694,11 @@ class PembayaranController extends Controller
         return $pdf->download($invoice);
     }
 
-    public function status(string $order_id)
+    public function status(Request $request, string $order_id)
     {
-        // 1. Sync status dengan Midtrans terlebih dahulu via API backend (reload-safe/bookmarkable)
-        $this->syncTransactionStatus($order_id);
+        $this->syncTransactionStatus($order_id, null, $request->boolean('refresh'));
 
-        // 2. Query Pembelian (Premium Account)
-        $pembelian = \App\Models\Pembelian::with(['varianLayanan.tipeLayanan.produk', 'pembayaran'])
+        $pembelian = Pembelian::with(['varianLayanan.tipeLayanan.produk', 'pembayaran'])
             ->where('order_id', $order_id)
             ->first();
 
@@ -401,10 +712,9 @@ class PembayaranController extends Controller
             ]);
         }
 
-        // 3. Fallback ke Legacy BeliProdukModel (Zip Product)
         $beli_produk = BeliProdukModel::with('produk')->where('order_id', $order_id)->first();
         if ($beli_produk) {
-            if ($beli_produk->user_id != auth()->id()) {
+            if ($beli_produk->user_id != Auth::id()) {
                 abort(403, 'Unauthorized access.');
             }
             return view('customer.status_pembayaran', [
@@ -420,23 +730,21 @@ class PembayaranController extends Controller
 
     public function statusApi(string $order_id)
     {
-        // 1. Query ringan data Pembelian (hanya kolom yang diperlukan, memanfaatkan index order_id)
-        $pembelian = \App\Models\Pembelian::select('id_pembelian', 'order_id', 'id_customer', 'status', 'updated_at')
+        $pembelian = Pembelian::select('id_pembelian', 'order_id', 'id_customer', 'status', 'payment_gateway', 'gateway_reference', 'reserved_until', 'updated_at')
             ->where('order_id', $order_id)
             ->first();
 
         if ($pembelian) {
             try {
-                // Cek otorisasi kepemilikan transaksi dengan Policy
                 $this->authorize('view', $pembelian);
             } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
                 return response()->json(['error' => 'Unauthorized'], 403);
             }
 
-            // Jika status masih pending, sinkronkan dengan payment gateway (dengan cooldown)
             $statusVal = strtolower($pembelian->status->value ?? $pembelian->status);
             if ($statusVal === 'pending') {
-                $this->syncTransactionStatus($order_id);
+                $force = $pembelian->reserved_until && $pembelian->reserved_until->isPast();
+                $this->syncTransactionStatus($order_id, null, $force);
                 $pembelian->refresh();
                 $statusVal = strtolower($pembelian->status->value ?? $pembelian->status);
             }
@@ -447,13 +755,12 @@ class PembayaranController extends Controller
             ]);
         }
 
-        // 2. Fallback ke Legacy BeliProdukModel (Zip Product)
         $beli_produk = BeliProdukModel::select('id', 'order_id', 'user_id', 'status', 'tanggal_transaksi')
             ->where('order_id', $order_id)
             ->first();
 
         if ($beli_produk) {
-            if ($beli_produk->user_id != auth()->id()) {
+            if ($beli_produk->user_id != Auth::id()) {
                 return response()->json(['error' => 'Unauthorized'], 403);
             }
 
@@ -471,45 +778,56 @@ class PembayaranController extends Controller
         return response()->json(['error' => 'Transaksi tidak ditemukan.'], 404);
     }
 
-    public function checkout_status(string $invoice_number)
+    public function checkout_status(Request $request, string $invoice_number)
     {
-        // Query data Pembelian (Premium Account) - TANPA memanggil API Gateway
-        $pembelian = \App\Models\Pembelian::with(['varianLayanan.tipeLayanan.produk', 'pembayaran'])
+        $pembelian = Pembelian::with(['varianLayanan.tipeLayanan.produk', 'pembayaran'])
             ->where('order_id', $invoice_number)
             ->first();
 
-        if ($pembelian) {
-            $this->authorize('view', $pembelian);
-            return view('customer.status_pembayaran', [
-                'type' => 'premium',
-                'order' => $pembelian,
-                'orderId' => $invoice_number,
-                'status' => strtolower($pembelian->status->value ?? $pembelian->status),
-                'is_db_only' => true,
-            ]);
+        if (!$pembelian) {
+            abort(404, 'Transaksi tidak ditemukan.');
         }
 
-        abort(404, 'Transaksi tidak ditemukan.');
+        $this->authorize('view', $pembelian);
+
+        // Sinkronkan status gateway saat kembali dari halaman redirect (dilindungi cooldown 20 detik, bypass jika ?refresh=1)
+        if ($pembelian->status === PembelianStatus::PENDING && (!empty($pembelian->gateway_reference) || !empty($pembelian->payment_gateway))) {
+            $this->syncTransactionStatus($invoice_number, null, $request->boolean('refresh'));
+            $pembelian->refresh();
+        }
+
+        return view('customer.status_pembayaran', [
+            'type' => 'premium',
+            'order' => $pembelian,
+            'orderId' => $invoice_number,
+            'status' => strtolower($pembelian->status->value ?? $pembelian->status),
+            'is_db_only' => false,
+        ]);
     }
 
     public function checkoutStatusApi(string $invoice_number)
     {
-        // Query data Pembelian (Premium Account) - TANPA memanggil API Gateway
-        $pembelian = \App\Models\Pembelian::where('order_id', $invoice_number)->first();
-        
-        if ($pembelian) {
-            try {
-                $this->authorize('view', $pembelian);
-            } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
-                return response()->json(['error' => 'Unauthorized'], 403);
-            }
+        $pembelian = Pembelian::where('order_id', $invoice_number)->first();
 
-            return response()->json([
-                'status' => strtolower($pembelian->status->value ?? $pembelian->status),
-                'updated_at' => $pembelian->updated_at ? $pembelian->updated_at->toIso8601String() : null,
-            ]);
+        if (!$pembelian) {
+            return response()->json(['error' => 'Transaksi tidak ditemukan.'], 404);
         }
 
-        return response()->json(['error' => 'Transaksi tidak ditemukan.'], 404);
+        try {
+            $this->authorize('view', $pembelian);
+        } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+            return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
+        if ($pembelian->status === PembelianStatus::PENDING && (!empty($pembelian->gateway_reference) || !empty($pembelian->payment_gateway))) {
+            $force = $pembelian->reserved_until && $pembelian->reserved_until->isPast();
+            $this->syncTransactionStatus($invoice_number, null, $force);
+            $pembelian->refresh();
+        }
+
+        return response()->json([
+            'status' => strtolower($pembelian->status->value ?? $pembelian->status),
+            'updated_at' => $pembelian->updated_at ? $pembelian->updated_at->toIso8601String() : null,
+        ]);
     }
 }

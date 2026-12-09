@@ -6,6 +6,7 @@ use Livewire\Component;
 use App\Models\Produk;
 use App\Models\TipeLayanan;
 use App\Models\VarianLayanan;
+use App\Services\EventPromoService;
 use App\Services\ProductVariantService;
 
 class ProductVariantSelector extends Component
@@ -22,6 +23,9 @@ class ProductVariantSelector extends Component
     // State Harga & Stok
     public float $selectedPrice = 0;
     public string $formattedPrice = '';
+    public ?float $selectedNormalPrice = null;
+    public ?string $formattedNormalPrice = null;
+    public ?array $selectedEventPromo = null;
     public int $selectedStock = 0;
     public bool $isAvailable = false;
     public int $qty = 1;
@@ -29,6 +33,7 @@ class ProductVariantSelector extends Component
     // Cache State & Range
     public array $stockMap = [];
     public array $priceRange = [];
+    public array $eventPromoMap = [];
 
     /**
      * Mencegah N+1 Query saat Livewire rehidrasi state di request berikutnya.
@@ -44,9 +49,10 @@ class ProductVariantSelector extends Component
         $this->product = $product;
         $this->ensureEagerLoaded();
 
-        // 1. Ambil Stock Map (Batch Query - Bebas N+1)
+        // 1. Ambil Stock Map & Event Promo Map (Batch Query - Bebas N+1)
         $this->stockMap = $service->getStockMap($this->product);
         $this->priceRange = $service->getPriceRange($this->product);
+        $this->loadEventPromoMap();
 
         // 2. Tentukan Kombinasi Awal (Tipe + Varian yang tersedia)
         $initial = $service->resolveInitialSelection($this->product, $this->stockMap);
@@ -54,6 +60,39 @@ class ProductVariantSelector extends Component
         if ($initial['tipe'] && $initial['varian']) {
             $this->applySelection($initial['tipe'], $initial['varian'], $service);
         }
+    }
+
+    protected function loadEventPromoMap(): void
+    {
+        $variantIds = $this->product->tipeLayanan
+            ->flatMap(fn ($t) => $t->varianLayanan)
+            ->pluck('id_varian')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if (empty($variantIds)) {
+            $this->eventPromoMap = [];
+            return;
+        }
+
+        $activeItems = app(EventPromoService::class)->getActiveVariantPromoMap($variantIds);
+        $map = [];
+        foreach ($activeItems as $vid => $item) {
+            $map[$vid] = [
+                'id_event_item' => $item->id_event_item,
+                'event_name' => $item->event?->nama_event ?? 'Event Promo',
+                'event_slug' => $item->event?->slug,
+                'harga_normal' => (float) $item->harga_normal_snapshot,
+                'harga_promo' => (float) $item->harga_promo,
+                'discount_percent' => $item->discountPercent(),
+                'remaining_quota' => $item->remainingQuota(),
+                'kuota_promo' => (int) $item->kuota_promo,
+                'progress_percent' => $item->soldProgressPercent(),
+                'allow_voucher_stacking' => (bool) ($item->event?->allow_voucher_stacking ?? false),
+                'max_per_customer' => (int) ($item->max_per_customer ?: 1),
+            ];
+        }
+        $this->eventPromoMap = $map;
     }
 
     /**
@@ -113,8 +152,20 @@ class ProductVariantSelector extends Component
         $this->selectedVariantName = $varian->nama_varian;
         $this->selectedDurasiHari = $varian->durasi_hari;
 
-        $this->selectedPrice = (float) $varian->harga;
-        $this->formattedPrice = $service->formatRupiah($this->selectedPrice);
+        $promo = $this->eventPromoMap[(int) $varian->id_varian] ?? null;
+        if ($promo) {
+            $this->selectedEventPromo = $promo;
+            $this->selectedNormalPrice = (float) $varian->harga;
+            $this->formattedNormalPrice = $service->formatRupiah($this->selectedNormalPrice);
+            $this->selectedPrice = (float) $promo['harga_promo'];
+            $this->formattedPrice = $service->formatRupiah($this->selectedPrice);
+        } else {
+            $this->selectedEventPromo = null;
+            $this->selectedNormalPrice = null;
+            $this->formattedNormalPrice = null;
+            $this->selectedPrice = (float) $varian->harga;
+            $this->formattedPrice = $service->formatRupiah($this->selectedPrice);
+        }
 
         $this->selectedStock = (int) ($this->stockMap[$varian->id_varian] ?? 0);
         $this->isAvailable = $this->selectedStock > 0;
@@ -162,10 +213,10 @@ class ProductVariantSelector extends Component
     {
         $this->product->loadMissing([
             'tipeLayanan' => function ($query) {
-                $query->where('status', 'aktif')
+                $query->whereIn('status', ['aktif', 'active'])
                     ->with([
                         'varianLayanan' => function ($vQuery) {
-                            $vQuery->where('status', 'aktif');
+                            $vQuery->whereIn('status', ['aktif', 'active']);
                         }
                     ]);
             }

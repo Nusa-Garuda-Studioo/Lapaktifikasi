@@ -18,7 +18,7 @@ class AdminOnly
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (Auth::user()->role_id != 1) {
+        if (!Auth::check() || Auth::user()->role_id != 1) {
             abort(403, 'Akses khusus Admin.');
         }
         return $next($request);

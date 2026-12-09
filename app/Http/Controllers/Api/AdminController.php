@@ -42,10 +42,10 @@ class AdminController extends ApiController
         $totalCustomer = User::where('role_id', 2)->count();
         $totalSeller = User::where('role_id', 3)->count();
         $totalOrders = Pembelian::count();
-        $totalRevenue = Pembayaran::sum('total');
+        $totalRevenue = Pembayaran::sum('jumlah_dibayar');
         $totalLaporan = Laporan::count();
         $laporanPending = Laporan::where('status', 'pending')->count();
-        $totalVoucherAdmin = Voucher::where('scope', 'semua_toko')->count();
+        $totalVoucherAdmin = Voucher::where('scope', 'global')->count();
 
         $settingKomisi = SettingKomisi::first();
         $isMaintenance = (bool) ($settingKomisi?->is_maintenance ?? false);
@@ -591,9 +591,9 @@ class AdminController extends ApiController
             'is_midtrans_active' => 'nullable|boolean',
             'is_tripay_active' => 'nullable|boolean',
             'is_pakasir_active' => 'nullable|boolean',
-            'logo' => 'nullable|image|mimes:jpeg,png,jpg,svg,webp|max:2048',
-            'favicon' => 'nullable|image|mimes:jpeg,png,jpg,ico,svg|max:1024',
-            'auth_hero' => 'nullable|image|mimes:jpeg,png,jpg,svg,webp|max:3072',
+            'logo' => 'nullable|file|mimes:jpeg,png,jpg,svg,webp|max:2048',
+            'favicon' => 'nullable|file|mimes:jpeg,png,jpg,ico,svg|max:1024',
+            'auth_hero' => 'nullable|file|mimes:jpeg,png,jpg,svg,webp|max:3072',
         ]);
 
         if ($validator->fails()) return $this->sendError('Validasi gagal', $validator->errors()->toArray(), 422);
@@ -607,11 +607,14 @@ class AdminController extends ApiController
         $settings->address = $request->address;
 
         if ($request->has('maps_embed_url')) {
-            $mapsEmbed = $request->maps_embed_url;
+            $mapsEmbed = trim((string) $request->maps_embed_url);
             if (!empty($mapsEmbed) && preg_match('/src=[\'"]([^\'"]+)[\'"]/', $mapsEmbed, $matches)) {
-                $mapsEmbed = $matches[1];
+                $mapsEmbed = trim($matches[1]);
             }
-            $settings->maps_embed_url = $mapsEmbed;
+            if (!empty($mapsEmbed) && !str_starts_with($mapsEmbed, 'https://')) {
+                return $this->sendError('URL embed peta harus menggunakan protokol https:// yang valid.', ['maps_embed_url' => ['URL embed peta harus menggunakan https://.']], 422);
+            }
+            $settings->maps_embed_url = $mapsEmbed ?: null;
         }
 
         if ($request->has('is_midtrans_active')) $settings->is_midtrans_active = $request->boolean('is_midtrans_active');
@@ -706,7 +709,7 @@ class AdminController extends ApiController
     public function getVoucherAdmin(Request $request)
     {
         $perPage = (int) $request->input('per_page', 15);
-        $vouchers = Voucher::where('scope', 'semua_toko')->orderBy('created_at', 'desc')->paginate($perPage);
+        $vouchers = Voucher::where('scope', 'global')->orderBy('created_at', 'desc')->paginate($perPage);
 
         return $this->sendResponse($vouchers, 'Data voucher admin berhasil diambil');
     }
@@ -729,12 +732,12 @@ class AdminController extends ApiController
 
         if ($validator->fails()) return $this->sendError('Validasi gagal', $validator->errors()->toArray(), 422);
 
-        $data = $request->all();
-        $data['scope'] = 'semua_toko';
+        $data = $validator->validated();
+        $data['scope'] = 'global';
         $data['id_toko'] = null;
         $data['kode'] = strtoupper(trim($data['kode']));
         if ($data['tipe_diskon'] === 'persentase') $data['tipe_diskon'] = 'persen';
-        $data['is_active'] = $request->has('is_active') ? $request->is_active : true;
+        $data['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : true;
 
         $voucher = Voucher::create($data);
 
@@ -743,7 +746,7 @@ class AdminController extends ApiController
 
     public function updateVoucherAdmin(Request $request, $id)
     {
-        $voucher = Voucher::where('scope', 'semua_toko')->where('id_voucher', $id)->firstOrFail();
+        $voucher = Voucher::where('scope', 'global')->where('id_voucher', $id)->firstOrFail();
 
         $validator = Validator::make($request->all(), [
             'kode' => 'required|string|max:50|unique:tbl_voucher,kode,'.$id.',id_voucher',
@@ -761,7 +764,9 @@ class AdminController extends ApiController
 
         if ($validator->fails()) return $this->sendError('Validasi gagal', $validator->errors()->toArray(), 422);
 
-        $data = $request->all();
+        $data = $validator->validated();
+        $data['scope'] = 'global';
+        $data['id_toko'] = null;
         $data['kode'] = strtoupper(trim($data['kode']));
         if (isset($data['tipe_diskon']) && $data['tipe_diskon'] === 'persentase') $data['tipe_diskon'] = 'persen';
         
@@ -772,7 +777,7 @@ class AdminController extends ApiController
 
     public function toggleVoucherAdminStatus($id)
     {
-        $voucher = Voucher::where('scope', 'semua_toko')->where('id_voucher', $id)->firstOrFail();
+        $voucher = Voucher::where('scope', 'global')->where('id_voucher', $id)->firstOrFail();
         $voucher->is_active = !$voucher->is_active;
         $voucher->save();
 
@@ -781,7 +786,7 @@ class AdminController extends ApiController
 
     public function destroyVoucherAdmin($id)
     {
-        $voucher = Voucher::where('scope', 'semua_toko')->where('id_voucher', $id)->firstOrFail();
+        $voucher = Voucher::where('scope', 'global')->where('id_voucher', $id)->firstOrFail();
         $voucher->delete();
 
         return $this->sendResponse([], 'Voucher global berhasil dihapus');
@@ -801,7 +806,7 @@ class AdminController extends ApiController
     {
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
-            'image' => 'required|image|mimes:jpeg,png,jpg,svg,webp|max:2048',
+            'image' => 'required|file|mimes:jpeg,png,jpg,svg,webp|max:2048',
         ]);
 
         if ($validator->fails()) return $this->sendError('Validasi gagal', $validator->errors()->toArray(), 422);
@@ -821,6 +826,9 @@ class AdminController extends ApiController
         $mitra->is_active = true;
         $mitra->save();
 
+        Cache::forget('landing_mitras');
+        Cache::forget('api_landing_home');
+
         return $this->sendResponse($mitra, 'Mitra industri berhasil ditambahkan', 201);
     }
 
@@ -830,7 +838,7 @@ class AdminController extends ApiController
 
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,svg,webp|max:2048',
+            'image' => 'nullable|file|mimes:jpeg,png,jpg,svg,webp|max:2048',
         ]);
 
         if ($validator->fails()) return $this->sendError('Validasi gagal', $validator->errors()->toArray(), 422);
@@ -852,6 +860,9 @@ class AdminController extends ApiController
 
         $mitra->save();
 
+        Cache::forget('landing_mitras');
+        Cache::forget('api_landing_home');
+
         return $this->sendResponse($mitra, 'Mitra industri berhasil diperbarui');
     }
 
@@ -860,6 +871,9 @@ class AdminController extends ApiController
         $mitra = MitraIndustri::findOrFail($id);
         $mitra->is_active = !$mitra->is_active;
         $mitra->save();
+
+        Cache::forget('landing_mitras');
+        Cache::forget('api_landing_home');
 
         return $this->sendResponse($mitra, 'Status mitra industri berhasil diubah');
     }
@@ -871,6 +885,9 @@ class AdminController extends ApiController
             @File::delete(public_path($mitra->image_path));
         }
         $mitra->delete();
+
+        Cache::forget('landing_mitras');
+        Cache::forget('api_landing_home');
 
         return $this->sendResponse([], 'Mitra industri berhasil dihapus');
     }
@@ -904,6 +921,9 @@ class AdminController extends ApiController
             'is_active' => true,
         ]);
 
+        Cache::forget('landing_testimonis');
+        Cache::forget('api_landing_home');
+
         return $this->sendResponse($testimoni, 'Testimoni berhasil ditambahkan', 201);
     }
 
@@ -927,6 +947,9 @@ class AdminController extends ApiController
             'comment' => $request->comment,
         ]);
 
+        Cache::forget('landing_testimonis');
+        Cache::forget('api_landing_home');
+
         return $this->sendResponse($testimoni, 'Testimoni berhasil diperbarui');
     }
 
@@ -936,6 +959,9 @@ class AdminController extends ApiController
         $testimoni->is_active = !$testimoni->is_active;
         $testimoni->save();
 
+        Cache::forget('landing_testimonis');
+        Cache::forget('api_landing_home');
+
         return $this->sendResponse($testimoni, 'Status testimoni berhasil diubah');
     }
 
@@ -943,6 +969,9 @@ class AdminController extends ApiController
     {
         $testimoni = Testimoni::findOrFail($id);
         $testimoni->delete();
+
+        Cache::forget('landing_testimonis');
+        Cache::forget('api_landing_home');
 
         return $this->sendResponse([], 'Testimoni berhasil dihapus');
     }

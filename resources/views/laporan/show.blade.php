@@ -262,11 +262,17 @@
             <!-- Form Balasan Pesan -->
             <div class="bg-white p-3 p-md-4 border-top">
                 @if($laporan->status === 'selesai')
-                    <div class="alert alert-light border mb-3 small text-center" style="background: #f0fdf4; border-color: #bbf7d0 !important; color: #166534;">
-                        <i class="bi bi-check-circle-fill mr-1" aria-hidden="true"></i> Tiket ini telah ditandai <strong>Selesai</strong>. Jika masih ada kendala lanjutan, Anda tetap dapat mengirim balasan di bawah ini.
+                    <div class="alert alert-light border mb-0 text-center p-4" style="background: #F0FDF4; border-color: #86EFAC !important; color: #15803D; border-radius: 12px;">
+                        <i class="bi bi-check-circle-fill mr-1" aria-hidden="true"></i>
+                        <strong>Tiket ini telah selesai dan ditutup.</strong>
+                        <p class="small mb-3 mt-1" style="color: #4B5563;">Percakapan sudah dikunci. Jika Anda masih mengalami kendala baru, silakan buat tiket laporan baru.</p>
+                        @if(Auth::user()->role_id == 2)
+                            <a href="{{ route('customer.laporan') }}" class="btn btn-sm font-weight-bold text-white px-4" style="min-height: 44px; border-radius: 10px; background: #5417D7; display: inline-flex; align-items: center;">
+                                Buat Laporan Baru
+                            </a>
+                        @endif
                     </div>
-                @endif
-
+                @else
                 <form action="{{ route('laporan.pesan.store', $laporan->id) }}" method="POST" enctype="multipart/form-data">
                     @csrf
                     <div class="form-group mb-3">
@@ -293,6 +299,7 @@
                         </div>
                     </div>
                 </form>
+                @endif
             </div>
         </div>
     </div>

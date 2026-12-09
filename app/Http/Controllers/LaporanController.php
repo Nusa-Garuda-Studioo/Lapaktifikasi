@@ -78,6 +78,9 @@ class LaporanController extends Controller
             Session::flash('success', 'Laporan Anda berhasil dikirim.');
             return redirect()->route('customer.laporan');
         } catch (ValidationException $e) {
+            if ($gambarPath && file_exists(public_path('assets/img/laporan/' . $gambarPath))) {
+                @unlink(public_path('assets/img/laporan/' . $gambarPath));
+            }
             return redirect()->back()->withErrors($e->errors())->withInput();
         }
     }

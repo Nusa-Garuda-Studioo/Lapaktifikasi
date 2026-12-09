@@ -57,6 +57,10 @@ class ProfileController extends ApiController
             return $this->sendError('Validasi gagal', $validator->errors()->toArray(), 422);
         }
 
+        if ($request->filled('name')) {
+            $user->name = $request->name;
+        }
+
         if ($request->filled('password')) {
             if (!Hash::check($request->current_password, $user->password)) {
                 return $this->sendError('Password saat ini salah', ['current_password' => ['Password saat ini yang Anda masukkan salah.']], 422);
@@ -75,7 +79,7 @@ class ProfileController extends ApiController
             
             $file->move($targetDir, $filename);
             
-            if ($user->profile_picture && !in_array($user->profile_picture, ['avatar-1.png', 'avatar-2.png', 'avatar-3.png', 'avatar-4.png', 'avatar-5.png', 'avatar-admin.png', 'default.png'])) {
+            if ($user->profile_picture && !in_array($user->profile_picture, ['avatar-1.png', 'avatar-2.png', 'avatar-3.png', 'avatar-4.png', 'avatar-5.png', 'avatar-admin.png', 'avatar-admin.webp', 'default.png'])) {
                 $oldPath = public_path('assets/img/avatar/' . $user->profile_picture);
                 if (file_exists($oldPath) && is_file($oldPath)) {
                     @unlink($oldPath);
@@ -90,13 +94,8 @@ class ProfileController extends ApiController
         // Customer details update
         if ($user->role_id == 2) {
             $customer = CustomerModel::where('user_id', $user->id)->first();
-            if ($customer) {
-                if ($request->filled('name')) {
-                    $customer->nama_customer = $request->name;
-                }
-                if ($request->has('no_whatsapp')) {
-                    $customer->nomor_telepon = $request->no_whatsapp;
-                }
+            if ($customer && $request->has('no_whatsapp')) {
+                $customer->nomor_telepon = $request->no_whatsapp;
                 $customer->save();
             }
         }

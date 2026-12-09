@@ -195,7 +195,7 @@
                         @endif
 
                         <div class="mobile-data-card-actions">
-                            <button type="button" class="btn btn-outline-secondary font-weight-bold" style="border-radius: 10px;" onclick='viewDetailLaporan(@json($item))'>
+                            <button type="button" class="btn btn-outline-secondary font-weight-bold" style="border-radius: 10px;" data-laporan="{{ json_encode($item) }}" onclick="viewDetailLaporanFromEl(this)">
                                 <i class="bi bi-eye" aria-hidden="true"></i> Detail
                             </button>
                             <a href="{{ route('laporan.show', $item->id) }}" class="btn font-weight-bold text-white" style="border-radius: 10px; background: #5417d7;">
@@ -253,7 +253,7 @@
                             </td>
                             <td>
                                 <div class="d-flex align-items-center" style="gap: 6px;">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary font-weight-bold" onclick='viewDetailLaporan(@json($item))'>Detail</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary font-weight-bold" data-laporan="{{ json_encode($item) }}" onclick="viewDetailLaporanFromEl(this)">Detail</button>
                                     <a href="{{ route('laporan.show', $item->id) }}" class="btn btn-sm font-weight-bold text-white" style="background: #5417d7;" title="Buka Thread Percakapan">
                                         <i class="bi bi-chat-dots-fill" aria-hidden="true"></i> Thread
                                         @if($item->pesan && $item->pesan->count() > 0)
@@ -315,6 +315,15 @@
 </div>
 
 <script>
+    function viewDetailLaporanFromEl(btn) {
+        try {
+            const payload = JSON.parse(btn.getAttribute('data-laporan') || '{}');
+            viewDetailLaporan(payload);
+        } catch (e) {
+            // ignore malformed JSON
+        }
+    }
+
     function viewDetailLaporan(laporan) {
         document.getElementById('modal-judul-text').innerText = laporan.judul || '-';
         document.getElementById('modal-deskripsi-text').innerText = laporan.deskripsi || '-';

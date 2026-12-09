@@ -95,19 +95,22 @@
 # ==============================================================================
 # 3. GRANULAR CACHE-CONTROL HEADERS (MOD_HEADERS)
 # ==============================================================================
-<IfModule mod_headers.c>
-    # A. VITE HASHED ASSETS (public/build/*)
-    # File hashes guarantee content uniqueness forever (immutable)
-    <FilesMatch "^build/.*\.(css|js|woff2?|ttf|png|jpe?g|webp|avif|svg)$">
-        Header set Cache-Control "public, max-age=31536000, immutable"
-    </FilesMatch>
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest
+</IfModule>
 
-    # B. STATIC ASSETS (public/assets/*, css, js, fonts)
+<IfModule mod_headers.c>
+    # A. STATIC ASSETS (public/assets/*, css, js, fonts)
     <FilesMatch "\.(css|js|woff2?|eot|ttf|otf|webp|avif|png|jpe?g|gif|ico|svg)$">
         Header set Cache-Control "public, max-age=31536000, stale-while-revalidate=86400"
     </FilesMatch>
 
-    # C. PWA SERVICE WORKER & MANIFEST (STRICT NO-CACHE)
+    # A2. VITE HASHED BUILD ASSETS (/build/*) - Immutable 1 Year
+    <If "%{REQUEST_URI} =~ m#^/build/.*\.(css|js|woff2?|ttf|png|jpe?g|webp|avif|svg)$#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+
+    # B. PWA SERVICE WORKER & MANIFEST (STRICT NO-CACHE)
     # Prevents stale PWA workers and guarantees immediate release rollouts
     <FilesMatch "^(sw\.js|manifest\.json|serviceworker\.js)$">
         Header set Cache-Control "no-cache, no-store, max-age=0, must-revalidate"

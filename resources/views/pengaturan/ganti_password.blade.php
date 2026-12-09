@@ -74,7 +74,7 @@
                             <label class="mono-form-label" for="password_baru">Password Baru</label>
                             <div class="mono-input-wrapper">
                                 <input type="password" class="mono-input" id="password_baru" name="password_baru"
-                                    autocomplete="new-password" value="{{ old('password_baru') }}" required>
+                                    autocomplete="new-password" required>
                                 <i class="bi bi-shield-lock-fill mono-input-icon" aria-hidden="true"></i>
                             </div>
                             @if ($errors->has('password_baru'))
@@ -90,8 +90,7 @@
                             <label class="mono-form-label" for="konfirmasi_password_baru">Konfirmasi Password Baru</label>
                             <div class="mono-input-wrapper">
                                 <input type="password" class="mono-input" id="konfirmasi_password_baru"
-                                    name="konfirmasi_password_baru" autocomplete="new-password"
-                                    value="{{ old('konfirmasi_password_baru') }}" required>
+                                    name="konfirmasi_password_baru" autocomplete="new-password" required>
                                 <i class="bi bi-shield-fill-check mono-input-icon" aria-hidden="true"></i>
                             </div>
                             @if ($errors->has('konfirmasi_password_baru'))

@@ -72,7 +72,7 @@ class ProductVariantService
      */
     public function resolveInitialSelection(Produk $product, array $stockMap): array
     {
-        $activeTipes = $product->tipeLayanan->where('status', 'aktif');
+        $activeTipes = $product->tipeLayanan->filter(fn ($t) => in_array(strtolower((string) $t->status), ['aktif', 'active'], true));
 
         if ($activeTipes->isEmpty()) {
             return ['tipe' => null, 'varian' => null];
@@ -80,7 +80,7 @@ class ProductVariantService
 
         // Cari tipe dan varian pertama yang punya stok
         foreach ($activeTipes as $tipe) {
-            $activeVariants = $tipe->varianLayanan->where('status', 'aktif');
+            $activeVariants = $tipe->varianLayanan->filter(fn ($v) => in_array(strtolower((string) $v->status), ['aktif', 'active'], true));
             $inStockVariant = $activeVariants->first(fn($v) => ($stockMap[$v->id_varian] ?? 0) > 0);
 
             if ($inStockVariant) {
@@ -90,7 +90,7 @@ class ProductVariantService
 
         // Fallback: ambil tipe pertama dan varian pertamanya meski stok 0
         $firstTipe = $activeTipes->first();
-        $firstVariant = $firstTipe?->varianLayanan->where('status', 'aktif')->first();
+        $firstVariant = $firstTipe?->varianLayanan->filter(fn ($v) => in_array(strtolower((string) $v->status), ['aktif', 'active'], true))->first();
 
         return ['tipe' => $firstTipe, 'varian' => $firstVariant];
     }
@@ -113,7 +113,7 @@ class ProductVariantService
         array $stockMap
     ): array {
         $tipe = $product->tipeLayanan
-            ->where('status', 'aktif')
+            ->filter(fn ($t) => in_array(strtolower((string) $t->status), ['aktif', 'active'], true))
             ->firstWhere('id_tipe', $tipeId);
 
         if (!$tipe) {
@@ -121,7 +121,7 @@ class ProductVariantService
             return $this->resolveInitialSelection($product, $stockMap);
         }
 
-        $activeVariants = $tipe->varianLayanan->where('status', 'aktif');
+        $activeVariants = $tipe->varianLayanan->filter(fn ($v) => in_array(strtolower((string) $v->status), ['aktif', 'active'], true));
 
         if ($activeVariants->isEmpty()) {
             return ['tipe' => $tipe, 'varian' => null];
@@ -156,8 +156,8 @@ class ProductVariantService
     public function getPriceRange(Produk $product): array
     {
         $prices = $product->tipeLayanan
-            ->where('status', 'aktif')
-            ->flatMap(fn($t) => $t->varianLayanan->where('status', 'aktif'))
+            ->filter(fn ($t) => in_array(strtolower((string) $t->status), ['aktif', 'active'], true))
+            ->flatMap(fn ($t) => $t->varianLayanan->filter(fn ($v) => in_array(strtolower((string) $v->status), ['aktif', 'active'], true)))
             ->pluck('harga')
             ->map(fn($h) => (float) $h)
             ->toArray();

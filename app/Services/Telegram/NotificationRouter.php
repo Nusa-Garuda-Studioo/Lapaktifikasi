@@ -170,12 +170,15 @@ class NotificationRouter
                           "• Kendala: {$laporan->judul}\n\n" .
                           "Lihat status tiket: {$ticketUrl}";
 
+                $custRow = [];
+                if ($newStatus !== 'selesai') {
+                    $custRow[] = ['text' => '💬 Balas', 'callback_data' => 'reply_ticket_' . $laporan->id];
+                }
+                $custRow[] = ['text' => '🌐 Buka di Website', 'url' => $ticketUrl];
+
                 $custMarkup = [
                     'inline_keyboard' => [
-                        [
-                            ['text' => '💬 Balas', 'callback_data' => 'reply_ticket_' . $laporan->id],
-                            ['text' => '🌐 Buka di Website', 'url' => $ticketUrl],
-                        ],
+                        $custRow,
                     ],
                 ];
 
@@ -197,12 +200,15 @@ class NotificationRouter
                             "• Kendala: {$laporan->judul}\n\n" .
                             "Cek dashboard: {$sellerUrl}";
 
+                $sellerRow = [];
+                if ($newStatus !== 'selesai') {
+                    $sellerRow[] = ['text' => '💬 Balas', 'callback_data' => 'reply_ticket_' . $laporan->id];
+                }
+                $sellerRow[] = ['text' => '🌐 Buka di Website', 'url' => $sellerUrl];
+
                 $sellerMarkup = [
                     'inline_keyboard' => [
-                        [
-                            ['text' => '💬 Balas', 'callback_data' => 'reply_ticket_' . $laporan->id],
-                            ['text' => '🌐 Buka di Website', 'url' => $sellerUrl],
-                        ],
+                        $sellerRow,
                     ],
                 ];
 
@@ -267,7 +273,6 @@ class NotificationRouter
                 $sellerMarkup = [
                     'inline_keyboard' => [
                         [
-                            ['text' => '💬 Balas', 'callback_data' => 'reply_ticket_' . $laporan->id],
                             ['text' => '🌐 Buka di Website', 'url' => $sellerUrl],
                         ],
                     ],
@@ -367,7 +372,7 @@ class NotificationRouter
             if ($pesan->sender_role === 'admin' || $pesan->sender_role === 'seller') {
                 if ($customer && $customer->id !== $sender?->id) {
                     $custHtml = "<b>💬 Balasan Baru pada Tiket {$ticketNumber}</b>\n\n" .
-                                "Ada tanggapan baru dari <b>{$senderRoleLabel}</b>:\n\n" .
+                                "Ada tanggapan baru dari <b>" . TelegramClient::escape($senderRoleLabel) . "</b>:\n\n" .
                                 "• <b>Tiket:</b> {$ticketNumber} - " . TelegramClient::escape($laporan->judul) . "\n" .
                                 "• <b>Pesan:</b>\n<i>\"" . TelegramClient::escape($bodySnippet) . "\"</i>\n";
 

@@ -127,8 +127,8 @@ class PremiumCustomerController extends Controller
             }
         }
 
-        $idCustomerUser = session('id');
-        $customer = CustomerModel::where('user_id', $idCustomerUser)->first();
+        $idCustomerUser = \Illuminate\Support\Facades\Auth::id() ?? session('id');
+        $customer = $idCustomerUser ? CustomerModel::where('user_id', $idCustomerUser)->first() : null;
 
         $reviews = null;
         $ratingDistribution = [];
@@ -162,7 +162,11 @@ class PremiumCustomerController extends Controller
             }
         }
 
-        return view('premium_customer.katalog', compact('produk', 'customer', 'toko', 'reviews', 'ratingDistribution'));
+        $eventService = app(\App\Services\EventPromoService::class);
+        $featuredEvent = $eventService->getFeaturedBannerEvent();
+        $eventPromoMap = $eventService->getActiveProductPromoMap($produk->pluck('id_produk')->map(fn ($id) => (int) $id)->all());
+
+        return view('premium_customer.katalog', compact('produk', 'customer', 'toko', 'reviews', 'ratingDistribution', 'featuredEvent', 'eventPromoMap'));
     }
 
     /**
@@ -306,8 +310,8 @@ class PremiumCustomerController extends Controller
             }
         }
 
-        $idCustomerUser = session('id');
-        $customer = CustomerModel::where('user_id', $idCustomerUser)->first();
+        $idCustomerUser = \Illuminate\Support\Facades\Auth::id() ?? session('id');
+        $customer = $idCustomerUser ? CustomerModel::where('user_id', $idCustomerUser)->first() : null;
 
         $reviews = null;
         $ratingDistribution = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];
@@ -332,8 +336,12 @@ class PremiumCustomerController extends Controller
 
         $checkoutVouchers = collect();
         if (config('features.checkout_breakdown') && $customer) {
-            $checkoutVouchers = app(\App\Services\CheckoutVoucherService::class)->available($toko?->id_toko);
+            $checkoutVouchers = app(\App\Services\CheckoutVoucherService::class)->available($toko?->id_toko, $customer->id);
         }
+
+        $eventPromoMap = app(\App\Services\EventPromoService::class)->getActiveVariantPromoMap(
+            array_map('intval', $variantIds)
+        );
 
         return view('premium_customer.detail', compact(
             'produk', 
@@ -343,63 +351,93 @@ class PremiumCustomerController extends Controller
             'ratingDistribution',
             'minPrice',
             'maxPrice',
-            'gallery', 'checkoutVouchers'
+            'gallery', 'checkoutVouchers', 'eventPromoMap'
         ));
     }
 
     // === 2. Riwayat Pembelian Customer ===
     public function riwayat(Request $request)
     {
-        $idCustomerUser = session('id');
-        $customer = CustomerModel::where('user_id', $idCustomerUser)->first();
+        $idCustomerUser = \Illuminate\Support\Facades\Auth::id() ?? session('id');
+        $customer = $idCustomerUser ? CustomerModel::where('user_id', $idCustomerUser)->first() : null;
 
         if (!$customer) {
             return redirect('/')->with('error', 'Profil pelanggan tidak ditemukan.');
         }
 
-        // Sinkronisasi dan auto-expire transaksi pending dalam 24 jam terakhir (Ringan & Cepat)
+        // Sinkronisasi transaksi pending dalam 24 jam terakhir secara aman
         $pendingPurchases = Pembelian::where('id_customer', $customer->id)
             ->where('status', PembelianStatus::PENDING)
             ->where('created_at', '>=', now()->subHours(24))
             ->get();
 
         foreach ($pendingPurchases as $pPending) {
+            $hasGatewayTx = !empty($pPending->payment_gateway) && !empty($pPending->gateway_reference);
             $isExpiredByTime = $pPending->reserved_until && $pPending->reserved_until < now();
-            if ($isExpiredByTime) {
-                // Auto-expire langsung di database tanpa gateway HTTP call yang memblokir TTFB
-                try {
-                    $this->paymentProcessor->markAsFailed($pPending, 'expire', $pPending->payment_gateway ?? 'system');
-                } catch (\Throwable $e) {}
-            } else {
-                // Cek status dengan cooldown cache 20 detik agar polling/refresh halaman tidak blocking
+
+            if ($hasGatewayTx) {
                 $cacheKey = 'verify_riwayat_order_' . $pPending->order_id;
-                if (!Cache::has($cacheKey)) {
+                if ($isExpiredByTime || !Cache::has($cacheKey)) {
                     Cache::put($cacheKey, true, 20);
                     try {
-                        $gatewayName = $pPending->payment_gateway ?? 'midtrans';
+                        $gatewayName = $pPending->payment_gateway;
                         $gateway = \App\Services\Gateways\PaymentGatewayFactory::make($gatewayName);
-                        $statusData = $gateway->verifyStatus($pPending->order_id, (int)$pPending->harga_saat_beli);
+                        $statusData = $gateway->verifyStatus($pPending->order_id, (int) round((float) $pPending->harga_saat_beli));
 
                         if ($statusData['status'] === PembelianStatus::SUCCESS) {
                             $this->paymentProcessor->markAsSuccess($pPending, [
-                                'payment_type' => $statusData['payment_type'] ?? 'unknown',
+                                'payment_type' => $statusData['payment_type'] ?? $gatewayName,
                                 'payment_gateway' => $gatewayName,
                                 'gross_amount' => $statusData['gross_amount'] ?? $pPending->harga_saat_beli,
                                 'transaction_id' => $statusData['transaction_id'] ?? null,
                             ]);
-                        } elseif (in_array($statusData['status'], [PembelianStatus::FAILED, PembelianStatus::EXPIRED])) {
-                            $this->paymentProcessor->markAsFailed($pPending, $statusData['status']->value ?? 'expire', $gatewayName);
+                            continue;
                         }
-                    } catch (\Throwable $e) {}
+                        if (in_array($statusData['status'], [PembelianStatus::FAILED, PembelianStatus::EXPIRED], true)) {
+                            $this->paymentProcessor->markAsFailed($pPending, $statusData['status']->value ?? 'expire', $gatewayName);
+                            continue;
+                        }
+                    } catch (\Throwable $e) {
+                        // fallback to expiry check below
+                    }
+                }
+            }
+
+            if ($isExpiredByTime) {
+                try {
+                    $this->paymentProcessor->markAsFailed($pPending, 'expire', $pPending->payment_gateway ?? 'system');
+                } catch (\Throwable $e) {
                 }
             }
         }
 
         $startDateInput = $request->input('start_date');
         $endDateInput = $request->input('end_date');
+        $statusFilter = strtolower(trim((string) $request->query('status', '')));
 
-        $query = Pembelian::with(['varianLayanan.tipeLayanan.produk', 'pembayaran', 'review'])
+        $query = Pembelian::with(['varianLayanan.tipeLayanan.produk.toko', 'pembayaran', 'review'])
             ->where('id_customer', $customer->id);
+
+        if ($statusFilter === 'pending') {
+            $query->where('status', PembelianStatus::PENDING)
+                ->where(function ($q) {
+                    $q->whereNull('reserved_until')->orWhere('reserved_until', '>', now());
+                });
+        } elseif ($statusFilter === 'success') {
+            $query->where('status', PembelianStatus::SUCCESS);
+        } elseif (in_array($statusFilter, ['failed', 'expired', 'cancelled'], true)) {
+            $query->where(function ($q) {
+                $q->whereIn('status', [
+                    PembelianStatus::FAILED,
+                    PembelianStatus::EXPIRED,
+                    PembelianStatus::CANCELLED,
+                ])->orWhere(function ($sub) {
+                    $sub->where('status', PembelianStatus::PENDING)
+                        ->whereNotNull('reserved_until')
+                        ->where('reserved_until', '<=', now());
+                });
+            });
+        }
 
         if ($startDateInput && $endDateInput) {
             try {
@@ -580,8 +618,8 @@ class PremiumCustomerController extends Controller
     // === 5. Member / Level Saya ===
     public function member(Request $request)
     {
-        $idCustomerUser = session('id');
-        $customer = CustomerModel::with('tier')->where('user_id', $idCustomerUser)->first();
+        $idCustomerUser = \Illuminate\Support\Facades\Auth::id() ?? session('id');
+        $customer = $idCustomerUser ? CustomerModel::with(['tier', 'user'])->where('user_id', $idCustomerUser)->first() : null;
 
         if (!$customer) {
             return redirect('/')->with('error', 'Profil pelanggan tidak ditemukan.');
@@ -593,14 +631,21 @@ class PremiumCustomerController extends Controller
         // 2. Daftar semua tier
         $allTiers = CustomerTier::orderBy('urutan', 'asc')->get();
 
-        // 3. Voucher yang eligible (aktif, kuota belum habis, belum expired)
+        // 3. Voucher yang eligible (aktif, sudah mulai berlaku, belum expired, kuota tersedia, toko aktif tidak dibanned)
         $vouchers = Voucher::with('toko')
             ->where('is_active', true)
             ->where(function ($q) {
-                $q->whereNull('berlaku_sampai')->orWhere('berlaku_sampai', '>=', now());
+                $q->whereNull('berlaku_dari')->orWhere('berlaku_dari', '<=', now());
+            })
+            ->where(function ($q) {
+                $q->whereNull('berlaku_sampai')->orWhere('berlaku_sampai', '>=', now()->startOfDay());
             })
             ->where(function ($q) {
                 $q->whereNull('kuota_total')->orWhereColumn('kuota_terpakai', '<', 'kuota_total');
+            })
+            ->where(function ($q) {
+                $q->where('scope', 'global')
+                    ->orWhereHas('toko', fn ($tokoQ) => $tokoQ->where('status', 'aktif')->where('is_banned', false));
             })
             ->orderBy('created_at', 'desc')
             ->get();

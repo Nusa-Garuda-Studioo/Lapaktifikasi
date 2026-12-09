@@ -37,7 +37,7 @@ class CheckMaintenanceMode
                 return $next($request);
             }
 
-            // Excluded paths (Landing Page & Login/Auth routes)
+            // Excluded paths (Landing Page, Login/Auth, Banned, Password Change, Offline, Webhooks)
             $excludedPaths = [
                 '/',
                 'login',
@@ -52,6 +52,14 @@ class CheckMaintenanceMode
                 'join-partner',
                 'redirect',
                 'auth/google/callback',
+                'banned',
+                'ganti_password',
+                'proses_ganti_password',
+                'offline',
+                'api/callback',
+                'api/callback/*',
+                'api/telegram/webhook',
+                'api/v1/auth/login',
             ];
 
             foreach ($excludedPaths as $path) {

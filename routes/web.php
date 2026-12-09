@@ -17,6 +17,9 @@ use App\Http\Controllers\SaldoTokoController;
 use App\Http\Controllers\SellerTokoController;
 use App\Http\Controllers\AdminVoucherController;
 use App\Http\Controllers\SellerVoucherController;
+use App\Http\Controllers\AdminEventController;
+use App\Http\Controllers\SellerEventController;
+use App\Http\Controllers\EventPublicController;
 use App\Http\Controllers\ProductDigitalController;
 use App\Http\Controllers\DigitalAdminController;
 use App\Http\Controllers\SitemapController;
@@ -79,7 +82,13 @@ Route::get('/', function () {
         $tokoPilihan = collect();
     }
 
-    return view('welcome', compact('mitras', 'testimonis', 'produkTerbaru', 'tokoPilihan'));
+    try {
+        $featuredEvent = app(\App\Services\EventPromoService::class)->getFeaturedBannerEvent();
+    } catch (\Throwable $e) {
+        $featuredEvent = null;
+    }
+
+    return view('welcome', compact('mitras', 'testimonis', 'produkTerbaru', 'tokoPilihan', 'featuredEvent'));
 });
 
 Route::get('/banned', function () {
@@ -142,9 +151,11 @@ Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap')
 // Web Push Notification Endpoints
 Route::prefix('webpush')->middleware('throttle:15,1')->group(function () {
     Route::get('/key', [\App\Http\Controllers\WebPushController::class, 'getPublicKey'])->name('webpush.key');
-    Route::post('/subscribe', [\App\Http\Controllers\WebPushController::class, 'subscribe'])->name('webpush.subscribe');
-    Route::post('/unsubscribe', [\App\Http\Controllers\WebPushController::class, 'unsubscribe'])->name('webpush.unsubscribe');
-    Route::post('/test', [\App\Http\Controllers\WebPushController::class, 'sendTestNotification'])->name('webpush.test');
+    Route::middleware('auth')->group(function () {
+        Route::post('/subscribe', [\App\Http\Controllers\WebPushController::class, 'subscribe'])->name('webpush.subscribe');
+        Route::post('/unsubscribe', [\App\Http\Controllers\WebPushController::class, 'unsubscribe'])->name('webpush.unsubscribe');
+        Route::post('/test', [\App\Http\Controllers\WebPushController::class, 'sendTestNotification'])->name('webpush.test');
+    });
 });
 
 // Katalog & Produk Publik (SEO Friendly / Shopee Style)
@@ -164,6 +175,10 @@ Route::controller(\App\Http\Controllers\CustomerNewsController::class)->group(fu
     Route::get('/news/{slug}', 'show')->name('news.show');
 });
 
+// Event & Promo Tanggal Kembar Publik
+Route::get('/event', [EventPublicController::class, 'index'])->name('event.index');
+Route::get('/event/{slug}', [EventPublicController::class, 'show'])->name('event.show');
+
 Route::middleware('auth')->group(function () {
 
     Route::controller(DashboardController::class)->group(function () {
@@ -172,7 +187,7 @@ Route::middleware('auth')->group(function () {
 
     Route::controller(CustomerController::class)->group(function () {
         Route::get('/profile_customer/{id}', 'index')->middleware('check.id.customer');
-        Route::post('/update_profile', 'update_profile');
+        Route::post('/update_profile', 'update_profile')->middleware('only.customer');
     });
 
     Route::controller(TelegramController::class)->prefix('telegram')->name('telegram.')->group(function () {
@@ -188,7 +203,9 @@ Route::middleware('auth')->group(function () {
 
     Route::controller(ProductController::class)->group(function () {
         Route::get('/produk_terjual', 'produk_terjual')->middleware('prevent.customer');
-        Route::post('/proses_checkout_premium', 'proses_checkout_premium')->name('proses_checkout_premium')->middleware('throttle:checkout_rate_limit');
+        Route::post('/proses_checkout_premium', 'proses_checkout_premium')
+            ->name('proses_checkout_premium')
+            ->middleware(['only.customer', 'throttle:checkout_rate_limit']);
         Route::get('/varian/{id_varian}/stok', 'get_stok_varian');
     });
 
@@ -202,6 +219,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/metode_pembayaran/{order_id}', 'metode_pembayaran')->name('metode_pembayaran');
             Route::get('/metode_pembayaran/{order_id}/fee', 'checkoutFee')->name('metode_pembayaran.fee')->middleware('throttle:30,1');
             Route::post('/metode_pembayaran/{order_id}/generate', 'generate_transaksi')->name('metode_pembayaran.generate');
+            Route::post('/metode_pembayaran/{order_id}/ganti-metode', 'switch_metode')->name('metode_pembayaran.switch');
+            Route::post('/metode_pembayaran/{order_id}/batal', 'batalkan_pesanan')->name('metode_pembayaran.cancel');
             Route::get('/bukti_pembayaran/status/{order_id}', 'status')->name('bukti_pembayaran.status');
             Route::get('/api/status/{order_id}', 'statusApi')
                  ->name('bukti_pembayaran.status_api')
@@ -297,6 +316,22 @@ Route::middleware('auth')->group(function () {
         Route::put('/admin/voucher/{id}', [AdminVoucherController::class, 'update'])->name('admin.voucher.update');
         Route::post('/admin/voucher/{id}/toggle-status', [AdminVoucherController::class, 'toggleStatus'])->name('admin.voucher.toggle_status');
 
+        // Kelola Event & Promo Tanggal Kembar (Admin)
+        Route::get('/admin/event', [AdminEventController::class, 'index'])->name('admin.event.index');
+        Route::get('/admin/event/create', [AdminEventController::class, 'create'])->name('admin.event.create');
+        Route::post('/admin/event', [AdminEventController::class, 'store'])->name('admin.event.store');
+        Route::get('/admin/event/{id}', [AdminEventController::class, 'show'])->name('admin.event.show');
+        Route::get('/admin/event/{id}/edit', [AdminEventController::class, 'edit'])->name('admin.event.edit');
+        Route::put('/admin/event/{id}', [AdminEventController::class, 'update'])->name('admin.event.update');
+        Route::post('/admin/event/{id}/toggle-status', [AdminEventController::class, 'toggleStatus'])->name('admin.event.toggle_status');
+        Route::delete('/admin/event/{id}', [AdminEventController::class, 'destroy'])->name('admin.event.destroy');
+        Route::post('/admin/event/{id}/items', [AdminEventController::class, 'storeItem'])->name('admin.event.items.store');
+        Route::post('/admin/event/{id}/items/{itemId}/approve', [AdminEventController::class, 'approveItem'])->name('admin.event.items.approve');
+        Route::post('/admin/event/{id}/items/{itemId}/reject', [AdminEventController::class, 'rejectItem'])->name('admin.event.items.reject');
+        Route::delete('/admin/event/{id}/items/{itemId}', [AdminEventController::class, 'destroyItem'])->name('admin.event.items.destroy');
+        Route::post('/admin/event/{id}/vouchers', [AdminEventController::class, 'storeVoucher'])->name('admin.event.vouchers.store');
+        Route::post('/admin/event/{id}/broadcast', [AdminEventController::class, 'broadcast'])->name('admin.event.broadcast');
+
         // Mitra Industri Admin
         Route::get('/mitra_industri', [\App\Http\Controllers\MitraIndustriController::class, 'index'])->name('admin.mitra_industri');
         Route::post('/mitra_industri', [\App\Http\Controllers\MitraIndustriController::class, 'store'])->name('admin.mitra_industri.store');
@@ -370,6 +405,11 @@ Route::middleware('auth')->group(function () {
         Route::put('/seller/voucher/{id}', [SellerVoucherController::class, 'update'])->name('seller.voucher.update');
         Route::post('/seller/voucher/{id}/toggle-status', [SellerVoucherController::class, 'toggleStatus'])->name('seller.voucher.toggle_status');
 
+        // Pengajuan Produk ke Event Promo (Seller)
+        Route::get('/seller/event', [SellerEventController::class, 'index'])->name('seller.event.index');
+        Route::post('/seller/event/{id}/submit', [SellerEventController::class, 'submitItem'])->name('seller.event.submit');
+        Route::delete('/seller/event/submission/{itemId}', [SellerEventController::class, 'cancelSubmission'])->name('seller.event.cancel');
+
         // Seller Product CRUD (premium only)
         Route::resource('menu_produk', ProductController::class, ['except' => ['index', 'show']]);
 
@@ -381,7 +421,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/premium/laporan/{id}', [LaporanController::class, 'show'])->name('laporan.show');
     Route::post('/premium/laporan/{id}/pesan', [LaporanController::class, 'store_pesan'])->name('laporan.pesan.store');
 
-    Route::get('/logout', [AuthController::class, 'logout']);
+    // Pengingat & Klaim Voucher Event Promo
+    Route::post('/event/{id}/remind', [EventPublicController::class, 'remind'])->name('event.remind');
+    Route::delete('/event/{id}/remind', [EventPublicController::class, 'unremind'])->name('event.unremind');
+    Route::post('/event/{id}/voucher/{voucherId}/claim', [EventPublicController::class, 'claimVoucher'])
+        ->middleware('only.customer')
+        ->name('event.voucher.claim');
+
+    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 });
 
 Route::middleware('guest')->group(function () {
@@ -391,25 +438,18 @@ Route::middleware('guest')->group(function () {
     })->name('password.request');
 
     Route::post('/lupa_password', function (Request $request) {
-
-        function statusFunction($status)
-        {
-            return $status;
-        }
-
         $request->validate(['email' => 'required|email'], [
             'email.required' => 'Email harus diisi.',
-            'email.email' => 'Email tidak valid.'
+            'email.email' => 'Email tidak valid.',
         ]);
 
-        $status = Password::sendResetLink(
-            $request->only('email')
-        );
+        Password::sendResetLink($request->only('email'));
 
-        return $status === Password::RESET_LINK_SENT
-            ? back()->with(['status' => __(statusFunction('Link reset password telah berhasil dikirim melalui email. Silakan periksa email Anda.'))])
-            : back()->withErrors(['email' => __(statusFunction('Email tidak ada.'))]);
-    })->name('password.email');
+        // Pesan seragam agar tidak membocorkan apakah email terdaftar (anti account enumeration)
+        return back()->with([
+            'status' => 'Jika email tersebut terdaftar di sistem kami, tautan reset password telah dikirimkan. Silakan periksa kotak masuk atau folder spam Anda.',
+        ]);
+    })->middleware('throttle:6,1')->name('password.email');
 
     Route::get('/reset_password/{token}', function (string $token) {
         return view('auth.reset_password', ['token' => $token]);
@@ -432,7 +472,8 @@ Route::middleware('guest')->group(function () {
             $request->only('email', 'password', 'password_confirmation', 'token'),
             function (User $user, string $password) {
                 $user->forceFill([
-                    'password' => Hash::make($password)
+                    'password' => Hash::make($password),
+                    'must_change_password' => false,
                 ])->setRememberToken(Str::random(60));
 
                 $user->save();
@@ -444,7 +485,7 @@ Route::middleware('guest')->group(function () {
         return $status === Password::PASSWORD_RESET
             ? redirect()->route('login')->with('status', __($status))
             : back()->withErrors(['email' => [__($status)]]);
-    })->name('password.update');
+    })->middleware('throttle:6,1')->name('password.update');
 
     Route::controller(AuthController::class)->group(function () {
         Route::get('/login', 'index')->name('login');
@@ -457,8 +498,7 @@ Route::middleware('guest')->group(function () {
 
         Route::post('/proses_pendaftaran', 'proses_pendaftaran')->middleware('throttle:limit_login');
         Route::get('/proses_pendaftaran', function () { return redirect('/pendaftaran'); });
-        
-        Route::post('/proses_lupa_password', 'proses_lupa_password');
+
         Route::get('/proses_lupa_password', function () { return redirect()->route('password.request'); });
     });
 });

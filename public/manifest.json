@@ -1,16 +1,16 @@
 {
-  "id": "/?source=pwa",
+  "id": "/katalog?source=pwa",
   "name": "Lapaktifikasi - Marketplace Produk Digital",
   "short_name": "Lapaktifikasi",
   "description": "Marketplace Produk Digital, Source Code & Akun Layanan Premium Bergaransi Resmi",
   "lang": "id-ID",
   "dir": "ltr",
-  "start_url": "/?source=pwa",
+  "start_url": "/katalog?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0f172a",
-  "theme_color": "#4f46e5",
+  "background_color": "#F8FAFC",
+  "theme_color": "#5417D7",
   "categories": ["shopping", "business", "utilities"],
   "icons": [
     {
@@ -73,7 +73,7 @@
       "name": "Katalog Produk",
       "short_name": "Katalog",
       "description": "Jelajahi akun premium dan berkas digital",
-      "url": "/katalog",
+      "url": "/katalog?source=pwa",
       "icons": [
         {
           "src": "/assets/img/pwa/shortcut-katalog.png",

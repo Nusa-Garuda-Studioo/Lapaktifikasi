@@ -293,6 +293,7 @@
                             <button type="button" class="btn btn-outline-primary font-weight-bold" style="border-radius: 10px;" onclick="viewCredentials({{ $item->id_stok }})">
                                 <i class="bi bi-eye" aria-hidden="true"></i> Detail
                             </button>
+                            @if($item->status === \App\Enums\StokStatus::TERSEDIA)
                             <form action="{{ route('premium.stok.destroy', $item->id_stok) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin menghapus stok ini?');">
                                 @csrf
                                 @method('DELETE')
@@ -300,6 +301,7 @@
                                     <i class="bi bi-trash" aria-hidden="true"></i> Hapus
                                 </button>
                             </form>
+                            @endif
                         </div>
                     </div>
                 @empty
@@ -344,6 +346,7 @@
                                 <button type="button" class="btn btn-sm btn-outline-primary font-weight-bold mr-1" onclick="viewCredentials({{ $item->id_stok }})">
                                     <i class="bi bi-eye" aria-hidden="true"></i> Detail
                                 </button>
+                                @if($item->status === \App\Enums\StokStatus::TERSEDIA)
                                 <form action="{{ route('premium.stok.destroy', $item->id_stok) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus stok ini?');">
                                     @csrf
                                     @method('DELETE')
@@ -351,6 +354,7 @@
                                         <i class="bi bi-trash" aria-hidden="true"></i> Hapus
                                     </button>
                                 </form>
+                                @endif
                             </td>
                         </tr>
                         @empty

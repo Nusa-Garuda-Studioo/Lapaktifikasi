@@ -308,9 +308,13 @@ class CommandRouter
             }
         }
 
+        $ticketsUrl = $user->isAdmin()
+            ? url('/premium/laporan-admin')
+            : ($user->isSeller() ? url('/seller/dashboard') : url('/premium/laporan'));
+
         $markup = [
             'inline_keyboard' => [
-                [['text' => '🌐 Buka di Website', 'url' => url('/premium/laporan')]],
+                [['text' => '🌐 Buka di Website', 'url' => $ticketsUrl]],
             ],
         ];
 

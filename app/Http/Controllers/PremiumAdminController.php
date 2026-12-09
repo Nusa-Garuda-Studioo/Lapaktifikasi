@@ -24,11 +24,11 @@ class PremiumAdminController extends Controller
         $user = Auth::user();
         if ($user->role_id == 1) {
             $produk = Produk::where('status', 'aktif')->where('tipe_produk', 'premium')->get();
-            $tipeSemua = TipeLayanan::with('produk')->get();
-            $tipeAktif = TipeLayanan::where('status', 'aktif')->with('produk')->get();
-            $varianSemua = VarianLayanan::with('tipeLayanan.produk')->get();
-            $varianAktif = VarianLayanan::where('status', 'aktif')->with('tipeLayanan.produk')->get();
-            $stok = StokAkun::with('varianLayanan.tipeLayanan.produk')->get();
+            $tipeSemua = TipeLayanan::whereHas('produk', fn ($q) => $q->where('tipe_produk', 'premium'))->with('produk')->get();
+            $tipeAktif = TipeLayanan::where('status', 'aktif')->whereHas('produk', fn ($q) => $q->where('tipe_produk', 'premium'))->with('produk')->get();
+            $varianSemua = VarianLayanan::whereHas('tipeLayanan.produk', fn ($q) => $q->where('tipe_produk', 'premium'))->with('tipeLayanan.produk')->get();
+            $varianAktif = VarianLayanan::where('status', 'aktif')->whereHas('tipeLayanan.produk', fn ($q) => $q->where('tipe_produk', 'premium'))->with('tipeLayanan.produk')->get();
+            $stok = StokAkun::whereHas('varianLayanan.tipeLayanan.produk', fn ($q) => $q->where('tipe_produk', 'premium'))->with('varianLayanan.tipeLayanan.produk')->get();
         } else {
             $toko = Toko::where('user_id', $user->id)->firstOrFail();
             $produk = Produk::where('status', 'aktif')
@@ -36,23 +36,23 @@ class PremiumAdminController extends Controller
                 ->where('id_toko', $toko->id_toko)
                 ->get();
             $tipeSemua = TipeLayanan::whereHas('produk', function ($q) use ($toko) {
-                $q->where('id_toko', $toko->id_toko);
+                $q->where('id_toko', $toko->id_toko)->where('tipe_produk', 'premium');
             })->with('produk')->get();
             $tipeAktif = TipeLayanan::where('status', 'aktif')
                 ->whereHas('produk', function ($q) use ($toko) {
-                    $q->where('id_toko', $toko->id_toko);
+                    $q->where('id_toko', $toko->id_toko)->where('tipe_produk', 'premium');
                 })
                 ->get();
             $varianSemua = VarianLayanan::whereHas('tipeLayanan.produk', function ($q) use ($toko) {
-                $q->where('id_toko', $toko->id_toko);
+                $q->where('id_toko', $toko->id_toko)->where('tipe_produk', 'premium');
             })->with('tipeLayanan.produk')->get();
             $varianAktif = VarianLayanan::where('status', 'aktif')
                 ->whereHas('tipeLayanan.produk', function ($q) use ($toko) {
-                    $q->where('id_toko', $toko->id_toko);
+                    $q->where('id_toko', $toko->id_toko)->where('tipe_produk', 'premium');
                 })
                 ->get();
             $stok = StokAkun::whereHas('varianLayanan.tipeLayanan.produk', function ($q) use ($toko) {
-                $q->where('id_toko', $toko->id_toko);
+                $q->where('id_toko', $toko->id_toko)->where('tipe_produk', 'premium');
             })->with('varianLayanan.tipeLayanan.produk')->get();
         }
         return view('premium_admin.inventaris.index', compact('produk', 'tipeSemua', 'tipeAktif', 'varianSemua', 'varianAktif', 'stok'));
@@ -70,7 +70,7 @@ class PremiumAdminController extends Controller
         $validator = Validator::make($request->all(), $rules);
 
         if ($validator->fails()) {
-            return redirect()->back()->withErrors($validator)->withInput();
+            return redirect()->back()->withErrors($validator)->withInput($request->except('password'));
         }
 
         // Scope validation
@@ -110,7 +110,7 @@ class PremiumAdminController extends Controller
         $validator = Validator::make($request->all(), $rules);
 
         if ($validator->fails()) {
-            return redirect()->back()->withErrors($validator)->withInput();
+            return redirect()->back()->withErrors($validator)->withInput($request->except('password'));
         }
 
         // Scope validation for new product
@@ -183,7 +183,7 @@ class PremiumAdminController extends Controller
         $validator = Validator::make($request->all(), $rules);
 
         if ($validator->fails()) {
-            return redirect()->back()->withErrors($validator)->withInput();
+            return redirect()->back()->withErrors($validator)->withInput($request->except('password'));
         }
 
         // Scope check
@@ -229,7 +229,7 @@ class PremiumAdminController extends Controller
         $validator = Validator::make($request->all(), $rules);
 
         if ($validator->fails()) {
-            return redirect()->back()->withErrors($validator)->withInput();
+            return redirect()->back()->withErrors($validator)->withInput($request->except('password'));
         }
 
         // Scope check new tipe
@@ -300,7 +300,7 @@ class PremiumAdminController extends Controller
         $validator = Validator::make($request->all(), $rules);
 
         if ($validator->fails()) {
-            return redirect()->back()->withErrors($validator)->withInput();
+            return redirect()->back()->withErrors($validator)->withInput($request->except('password'));
         }
 
         // Scope check
@@ -338,7 +338,7 @@ class PremiumAdminController extends Controller
         $validator = Validator::make($request->all(), $rules);
 
         if ($validator->fails()) {
-            return redirect()->back()->withErrors($validator)->withInput();
+            return redirect()->back()->withErrors($validator)->withInput($request->except('password'));
         }
 
         // Scope check
@@ -407,6 +407,13 @@ class PremiumAdminController extends Controller
             }
         }
 
+        // Cegah penghapusan stok yang sedang di-reserve atau sudah terjual
+        if ($stok->status !== StokStatus::TERSEDIA) {
+            $labelStatus = $stok->status === StokStatus::TERJUAL ? 'sudah terjual' : 'sedang direservasi transaksi aktif';
+            Session::flash('error', "Stok ini tidak dapat dihapus karena {$labelStatus}.");
+            return redirect()->route('premium.inventaris.index', ['tab' => 'stok']);
+        }
+
         $stok->delete();
         Session::flash('success', 'Berhasil menghapus stok akun.');
         return redirect()->route('premium.inventaris.index', ['tab' => 'stok']);
@@ -443,7 +450,7 @@ class PremiumAdminController extends Controller
 
         if ($user->role_id == 1) {
             // Admin sees all Pembelian (orders)
-            $query = \App\Models\Pembelian::with(['customer.user', 'logs', 'pembayaran', 'stokAkun.varianLayanan.tipeLayanan.produk']);
+            $query = \App\Models\Pembelian::with(['customer.user', 'logs', 'pembayaran', 'stokAkun.varianLayanan.tipeLayanan.produk', 'varianLayanan.tipeLayanan.produk']);
 
             if ($startDate && $endDate) {
                 $query->whereBetween('created_at', [$startDate, $endDate]);
@@ -457,21 +464,21 @@ class PremiumAdminController extends Controller
             
             return view('premium_admin.histori.index', compact('orders', 'user'));
         } else {
-            // Seller sees only their sold premium accounts
+            // Seller sees all successful sales (both premium accounts & digital products)
             $toko = Toko::where('user_id', $user->id)->firstOrFail();
-            $query = StokAkun::whereHas('varianLayanan.tipeLayanan.produk', function($q) use ($toko) {
+            $query = \App\Models\Pembelian::whereHas('varianLayanan.tipeLayanan.produk', function($q) use ($toko) {
                 $q->where('id_toko', $toko->id_toko);
             })
-            ->with(['varianLayanan.tipeLayanan.produk', 'pembelian.customer.user', 'pembelian.logs', 'pembelian.pembayaran'])
-            ->where('status', StokStatus::TERJUAL);
+            ->with(['varianLayanan.tipeLayanan.produk', 'stokAkun', 'customer.user', 'logs', 'pembayaran'])
+            ->where('status', PembelianStatus::SUCCESS);
 
             if ($startDate && $endDate) {
-                $query->whereBetween('tanggal_terjual', [$startDate, $endDate]);
+                $query->whereBetween('created_at', [$startDate, $endDate]);
             }
 
-            $stokTerjual = $query->orderBy('tanggal_terjual', 'desc')->get();
+            $orders = $query->orderBy('created_at', 'desc')->get();
 
-            return view('premium_admin.histori.index', compact('stokTerjual', 'user'));
+            return view('premium_admin.histori.index', compact('orders', 'user'));
         }
     }
 

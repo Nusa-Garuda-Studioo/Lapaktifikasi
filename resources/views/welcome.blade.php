@@ -124,6 +124,12 @@
         </div>
     </header>
 
+    @if(!empty($featuredEvent))
+    <div style="padding: 16px 20px 0 20px;">
+        @include('partials.event_banner', ['featuredEvent' => $featuredEvent])
+    </div>
+    @endif
+
     <!-- STATS (Data bisnis terverifikasi - dikonfirmasi pemilik) -->
     <section id="stats" aria-label="Ringkasan pencapaian Lapaktifikasi">
         <div class="stats-grid">

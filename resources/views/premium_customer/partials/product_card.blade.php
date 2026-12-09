@@ -11,6 +11,7 @@
     $minDuration = $activeVariants->where('durasi_hari', '>', 0)->min('durasi_hari');
     $ratingToko = (float) ($item->toko->rating_rata_rata ?? 0);
     $ratingDisplay = number_format($ratingToko, 1);
+    $eventPromo = $eventPromo ?? null;
 @endphp
 
 <a href="{{ $item->url_publik }}" class="katalog-card-link">
@@ -31,8 +32,13 @@
                 </div>
             @endif
 
-            <div class="katalog-badge-top-left">
+            <div class="katalog-badge-top-left" style="display: flex; flex-wrap: wrap; gap: 6px;">
                 <span class="badge-type-pill">{{ $item->tipe_produk === 'digital' ? 'FILE DIGITAL' : 'AKUN' }}</span>
+                @if($eventPromo && ($eventPromo['discount_percent'] ?? 0) > 0)
+                    <span style="padding: 3px 8px; border-radius: 6px; background: #B91C1C; color: #FFFFFF; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.02em;">
+                        PROMO -{{ $eventPromo['discount_percent'] }}%
+                    </span>
+                @endif
             </div>
 
             @if($minDuration)
@@ -55,10 +61,20 @@
 
             <div class="katalog-card-footer">
                 <div class="katalog-price-block">
-                    <span class="katalog-price-label">Mulai</span>
-                    <div class="katalog-price-value">
-                        Rp {{ number_format($minPrice, 0, ',', '.') }}
-                    </div>
+                    @if($eventPromo)
+                        <span class="katalog-price-label" style="color: #4312AD; font-weight: 700;">Harga Event</span>
+                        <div class="katalog-price-value" style="color: #4312AD;">
+                            Rp {{ number_format($eventPromo['harga_promo'], 0, ',', '.') }}
+                        </div>
+                        <div style="font-size: 0.72rem; color: #4B5563; text-decoration: line-through;">
+                            Rp {{ number_format($eventPromo['harga_normal'], 0, ',', '.') }}
+                        </div>
+                    @else
+                        <span class="katalog-price-label">Mulai</span>
+                        <div class="katalog-price-value">
+                            Rp {{ number_format($minPrice, 0, ',', '.') }}
+                        </div>
+                    @endif
                 </div>
 
                 @if($ratingToko > 0)

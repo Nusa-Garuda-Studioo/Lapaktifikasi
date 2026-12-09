@@ -4,11 +4,16 @@ namespace App\Services\Gateways;
 
 use App\Contracts\PaymentGatewayInterface;
 use App\Enums\PembelianStatus;
+use App\Exceptions\PaymentGatewayException;
+use App\Exceptions\PaymentValidationException;
 use App\Models\Pembelian;
+use App\Models\StokAkun;
 use Carbon\Carbon;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class TriPayGateway implements PaymentGatewayInterface
 {
@@ -22,12 +27,12 @@ class TriPayGateway implements PaymentGatewayInterface
 
     public function __construct()
     {
-        $this->mode = config('tripay.mode', 'sandbox');
+        $this->mode = (string) config('tripay.mode', 'sandbox');
         $this->isProduction = (bool) config('tripay.is_production', false);
         $this->apiKey = (string) config('tripay.api_key', '');
         $this->privateKey = (string) config('tripay.private_key', '');
         $this->merchantCode = (string) config('tripay.merchant_code', '');
-        $this->baseUrl = rtrim(config('tripay.base_url', 'https://tripay.co.id/api-sandbox/'), '/') . '/';
+        $this->baseUrl = rtrim((string) config('tripay.base_url', 'https://tripay.co.id/api-sandbox/'), '/') . '/';
         $this->channelCacheTtl = (int) config('tripay.channel_cache_ttl', 3600 * 6);
     }
 
@@ -41,6 +46,10 @@ class TriPayGateway implements PaymentGatewayInterface
 
     public function calculateCustomerFee(string $channel, int $amount): ?int
     {
+        if (empty($this->apiKey)) {
+            return null;
+        }
+
         $response = Http::withToken($this->apiKey)->timeout(6)->connectTimeout(3)
             ->get($this->baseUrl . 'merchant/fee-calculator', ['code' => $channel, 'amount' => $amount]);
         if (!$response->successful() || !$response->json('success')) {
@@ -69,18 +78,24 @@ class TriPayGateway implements PaymentGatewayInterface
             return Cache::get($cacheKey, []);
         }
 
+        if (empty($this->apiKey)) {
+            return Cache::get($cacheKey, []);
+        }
+
         try {
             $url = "{$this->baseUrl}merchant/payment-channel";
             $response = Http::withHeaders([
                 'Authorization' => 'Bearer ' . $this->apiKey,
             ])->timeout(8)->connectTimeout(4)->get($url);
 
-            if ($response->successful()) {
+            if ($response->successful() && ($response->json('success') !== false)) {
                 $json = $response->json();
                 $channels = $json['data'] ?? [];
-                
-                Cache::put($cacheKey, $channels, $this->channelCacheTtl);
-                return $channels;
+
+                if (is_array($channels) && !empty($channels)) {
+                    Cache::put($cacheKey, $channels, $this->channelCacheTtl);
+                    return $channels;
+                }
             }
 
             Log::warning('TriPay getPaymentChannels non-successful response', [
@@ -89,7 +104,7 @@ class TriPayGateway implements PaymentGatewayInterface
             ]);
 
             return Cache::get($cacheKey, []);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error('TriPay getPaymentChannels exception', [
                 'error' => $e->getMessage(),
             ]);
@@ -103,79 +118,127 @@ class TriPayGateway implements PaymentGatewayInterface
     public function createTransaction(Pembelian $pembelian, string $method = 'QRIS'): array
     {
         if (empty($this->apiKey) || empty($this->privateKey) || empty($this->merchantCode)) {
-            throw new \Exception('Kredensial TriPay belum dikonfigurasi lengkap.');
+            throw new PaymentGatewayException(
+                'GATEWAY_MISCONFIGURED',
+                'Layanan TriPay Belum Siap',
+                'Konfigurasi TriPay di server belum lengkap sehingga transaksi tidak dapat diproses saat ini.',
+                'Silakan pilih metode pembayaran alternatif yang tersedia.',
+                'Kredensial TriPay belum dikonfigurasi lengkap.',
+                [],
+                503
+            );
         }
 
+        $method = strtoupper(trim($method)) ?: 'QRIS';
+        $amount = (int) round((float) $pembelian->harga_saat_beli);
+        $merchantRef = $pembelian->order_id;
+        $signature = $this->generateSignature($merchantRef, $amount);
+
+        $customer = $pembelian->customer;
+        $user = $customer?->user;
+        $customerName = trim((string) ($user?->name ?? '')) ?: 'Customer';
+        $customerEmail = trim((string) ($user?->email ?? '')) ?: 'customer@lapaktifikasi.com';
+        $customerPhone = preg_replace('/[^0-9+]/', '', (string) ($customer?->nomor_telepon ?? '')) ?: '08123456789';
+
+        $varian = $pembelian->varianLayanan;
+        $tipe = $varian?->tipeLayanan;
+        $produk = $tipe?->produk;
+        $rawItemName = trim(
+            ($produk?->nama_produk ?? 'Akun Premium')
+            . ($tipe?->nama_tipe ? ' - ' . $tipe->nama_tipe : '')
+            . ($varian?->nama_varian ? ' (' . $varian->nama_varian . ')' : '')
+        );
+        $itemName = Str::limit($rawItemName !== '' ? $rawItemName : 'Produk Lapaktifikasi', 100, '...');
+        $sku = (string) ($varian?->id_varian ?? $pembelian->id_varian ?? 'ITEM');
+
+        $orderItems = [
+            [
+                'sku' => $sku,
+                'name' => $itemName,
+                'price' => $amount,
+                'quantity' => 1,
+                'subtotal' => $amount,
+            ],
+        ];
+
+        $expiredTime = $pembelian->reserved_until
+            ? $pembelian->reserved_until->timestamp
+            : (time() + (15 * 60));
+
+        if ($expiredTime <= time() + 30) {
+            throw new PaymentValidationException(
+                'ORDER_EXPIRED',
+                'Batas Waktu Pesanan Berakhir',
+                'Waktu reservasi untuk pesanan ini sudah habis atau tersisa kurang dari 30 detik.',
+                'Silakan buat pesanan baru dari halaman produk.'
+            );
+        }
+
+        $payload = [
+            'method' => $method,
+            'merchant_ref' => $merchantRef,
+            'amount' => $amount,
+            'customer_name' => $customerName,
+            'customer_email' => $customerEmail,
+            'customer_phone' => $customerPhone,
+            'order_items' => $orderItems,
+            'return_url' => route('checkout.status', ['invoice_number' => $merchantRef]),
+            'expired_time' => $expiredTime,
+            'signature' => $signature,
+        ];
+
         try {
-            $amount = (int) $pembelian->harga_saat_beli;
-            $merchantRef = $pembelian->order_id;
-            $signature = $this->generateSignature($merchantRef, $amount);
-
-            $customer = $pembelian->customer;
-            $user = $customer?->user;
-            $customerName = trim($user?->name ?? '') ?: 'Customer';
-            $customerEmail = trim($user?->email ?? '') ?: 'customer@lapaktifikasi.com';
-            $customerPhone = trim($customer?->nomor_telepon ?? '') ?: '08123456789';
-
-            $varian = $pembelian->varianLayanan;
-            $tipe = $varian?->tipeLayanan;
-            $produk = $tipe?->produk;
-            $itemName = trim(($produk?->nama_produk ?? 'Akun Premium') . ' - ' . ($tipe?->nama_tipe ?? '') . ' (' . ($varian?->nama_varian ?? '') . ')');
-            $sku = (string) ($varian?->id_varian ?? $pembelian->id_varian);
-
-            $orderItems = [
-                [
-                    'sku' => $sku,
-                    'name' => $itemName,
-                    'price' => $amount,
-                    'quantity' => 1,
-                    'subtotal' => $amount,
-                ],
-            ];
-
-            $expiredTime = $pembelian->reserved_until 
-                ? $pembelian->reserved_until->timestamp 
-                : (time() + (15 * 60));
-
-            $payload = [
-                'method' => strtoupper($method),
-                'merchant_ref' => $merchantRef,
-                'amount' => $amount,
-                'customer_name' => $customerName,
-                'customer_email' => $customerEmail,
-                'customer_phone' => $customerPhone,
-                'order_items' => $orderItems,
-                'return_url' => route('checkout.status', ['invoice_number' => $merchantRef]),
-                'expired_time' => $expiredTime,
-                'signature' => $signature,
-            ];
-
             $url = "{$this->baseUrl}transaction/create";
             $response = Http::withHeaders([
                 'Authorization' => 'Bearer ' . $this->apiKey,
             ])->timeout(10)->connectTimeout(5)->post($url, $payload);
 
-            if ($response->successful()) {
-                $json = $response->json();
+            $json = $response->json();
+            $isApiSuccess = $response->successful() && is_array($json) && (($json['success'] ?? false) === true);
+
+            if ($isApiSuccess) {
                 $data = $json['data'] ?? [];
-
                 $reference = $data['reference'] ?? null;
-                $expiredTimestamp = $data['expired_time'] ?? null;
 
+                if (empty($reference)) {
+                    throw new PaymentGatewayException(
+                        'GATEWAY_INVALID_RESPONSE',
+                        'Respons Gateway Tidak Lengkap',
+                        'Layanan TriPay tidak mengembalikan kode referensi transaksi.',
+                        'Silakan coba lagi atau pilih metode pembayaran alternatif.',
+                        'TriPay response missing data.reference',
+                        [],
+                        502
+                    );
+                }
+
+                $expiredTimestamp = $data['expired_time'] ?? null;
                 $updateData = [
                     'payment_gateway' => 'tripay',
                     'gateway_reference' => $reference,
                 ];
 
+                $parsedExpired = null;
                 if ($expiredTimestamp) {
                     try {
-                        $updateData['reserved_until'] = Carbon::createFromTimestamp($expiredTimestamp)->setTimezone(config('app.timezone'));
-                    } catch (\Exception $e) {
+                        $parsedExpired = Carbon::createFromTimestamp((int) $expiredTimestamp)
+                            ->setTimezone(config('app.timezone'));
+                        $updateData['reserved_until'] = $parsedExpired;
+                    } catch (\Throwable $e) {
                         Log::warning('Failed to parse TriPay expired_time', ['error' => $e->getMessage()]);
                     }
                 }
 
-                $pembelian->update($updateData);
+                if ($pembelian->exists) {
+                    $pembelian->update($updateData);
+
+                    // Sinkronkan masa reservasi stok akun agar scheduler tidak melepas stok sebelum invoice gateway berakhir
+                    if ($parsedExpired && $pembelian->id_stok) {
+                        StokAkun::where('id_stok', $pembelian->id_stok)
+                            ->where('id_pembelian', $pembelian->id_pembelian)
+                            ->update(['reserved_expired_at' => $parsedExpired]);
+                    }
+                }
 
                 return [
                     'type' => 'tripay',
@@ -191,7 +254,7 @@ class TriPayGateway implements PaymentGatewayInterface
                     'total_amount' => $data['amount'] ?? $amount,
                     'fee_customer' => $data['fee_customer'] ?? 0,
                     'total_fee' => $data['total_fee'] ?? 0,
-                    'expired_at' => isset($data['expired_time']) ? date('Y-m-d H:i:s', $data['expired_time']) : null,
+                    'expired_at' => isset($data['expired_time']) ? date('Y-m-d H:i:s', (int) $data['expired_time']) : null,
                     'instructions' => $data['instructions'] ?? [],
                     'raw_response' => $data,
                 ];
@@ -199,19 +262,112 @@ class TriPayGateway implements PaymentGatewayInterface
 
             Log::error('TriPay createTransaction failed', [
                 'order_id' => $merchantRef,
+                'method' => $method,
+                'amount' => $amount,
                 'status' => $response->status(),
                 'response' => $response->body(),
             ]);
 
-            $errorMsg = $response->json('message') ?? ('HTTP Status: ' . $response->status());
-            throw new \Exception('Gagal membuat transaksi TriPay: ' . $errorMsg);
-        } catch (\Exception $e) {
-            Log::error('TriPay createTransaction Exception', [
-                'order_id' => $pembelian->order_id,
+            $rawErrorMsg = (string) ($response->json('message') ?? ('HTTP Status: ' . $response->status()));
+            $this->throwClassifiedTripayError($rawErrorMsg, $method, $amount, $response->status());
+        } catch (PaymentValidationException|PaymentGatewayException $e) {
+            throw $e;
+        } catch (ConnectionException $e) {
+            Log::error('TriPay createTransaction timeout/connection error', [
+                'order_id' => $merchantRef,
                 'error' => $e->getMessage(),
             ]);
-            throw $e;
+
+            throw new PaymentGatewayException(
+                'GATEWAY_TIMEOUT',
+                'Koneksi ke Layanan Pembayaran Terputus',
+                'Server TriPay sedang lambat atau tidak merespons dalam batas waktu.',
+                'Coba tekan tombol bayar lagi atau pilih metode pembayaran alternatif.',
+                $e->getMessage(),
+                [],
+                504,
+                $e
+            );
+        } catch (\Throwable $e) {
+            Log::error('TriPay createTransaction Exception', [
+                'order_id' => $merchantRef,
+                'error' => $e->getMessage(),
+            ]);
+
+            throw new PaymentGatewayException(
+                'GATEWAY_UNAVAILABLE',
+                'Gangguan Layanan TriPay',
+                'Terjadi kendala pada layanan pembayaran TriPay saat memproses transaksi Anda.',
+                'Silakan coba lagi atau gunakan metode pembayaran alternatif.',
+                $e->getMessage(),
+                [],
+                502,
+                $e
+            );
         }
+    }
+
+    /**
+     * Petakan pesan error dari TriPay ke PaymentValidationException (aturan bayar) atau PaymentGatewayException (gangguan sistem).
+     */
+    private function throwClassifiedTripayError(string $rawErrorMsg, string $method, int $amount, int $httpStatus): never
+    {
+        $lower = strtolower($rawErrorMsg);
+        $orderRp = 'Rp ' . number_format($amount, 0, ',', '.');
+
+        if (str_contains($lower, 'minimum') || str_contains($lower, 'minimal') || str_contains($lower, 'at least')) {
+            throw new PaymentValidationException(
+                'AMOUNT_BELOW_MINIMUM',
+                'Nominal di Bawah Batas Minimal Metode',
+                "Metode {$method} menolak nominal {$orderRp} karena berada di bawah batas minimal transaksi channel ini.",
+                'Silakan pilih QRIS atau metode pembayaran lain yang mendukung nominal kecil.',
+                ['channel' => $method, 'order_amount' => $amount, 'gateway_detail' => $rawErrorMsg]
+            );
+        }
+
+        if (str_contains($lower, 'maximum') || str_contains($lower, 'maksimal') || str_contains($lower, 'exceed')) {
+            throw new PaymentValidationException(
+                'AMOUNT_ABOVE_MAXIMUM',
+                'Nominal Melebihi Batas Maksimal Metode',
+                "Metode {$method} tidak dapat memproses nominal {$orderRp} karena melampaui batas maksimal channel ini.",
+                'Silakan gunakan Transfer Bank / Virtual Account yang memiliki limit lebih besar.',
+                ['channel' => $method, 'order_amount' => $amount, 'gateway_detail' => $rawErrorMsg]
+            );
+        }
+
+        if (str_contains($lower, 'channel') && (str_contains($lower, 'unavailable') || str_contains($lower, 'inactive') || str_contains($lower, 'not available') || str_contains($lower, 'disabled'))) {
+            throw new PaymentGatewayException(
+                'CHANNEL_UNAVAILABLE',
+                'Channel Pembayaran Sedang Gangguan',
+                "Channel pembayaran {$method} sedang tidak tersedia atau dalam pemeliharaan dari pihak penyedia.",
+                'Silakan pilih channel atau metode pembayaran lain yang aktif.',
+                $rawErrorMsg,
+                ['channel' => $method],
+                503
+            );
+        }
+
+        if ($httpStatus === 401 || $httpStatus === 403 || str_contains($lower, 'signature') || str_contains($lower, 'invalid api key') || str_contains($lower, 'unauthorized')) {
+            throw new PaymentGatewayException(
+                'GATEWAY_MISCONFIGURED',
+                'Gangguan Konfigurasi Layanan Pembayaran',
+                'Koneksi sistem ke server TriPay sedang mengalami kendala autentikasi.',
+                'Silakan pilih metode pembayaran alternatif atau hubungi admin.',
+                $rawErrorMsg,
+                [],
+                503
+            );
+        }
+
+        throw new PaymentGatewayException(
+            'GATEWAY_REJECTED',
+            'Layanan Pembayaran Tidak Dapat Memproses Transaksi',
+            'Sistem pembayaran TriPay menolak pembuatan tagihan saat ini. Ini merupakan kendala dari layanan pembayaran, bukan kesalahan saldo Anda.',
+            'Silakan coba lagi atau pilih metode pembayaran alternatif.',
+            $rawErrorMsg,
+            ['channel' => $method],
+            $httpStatus >= 500 ? 503 : 502
+        );
     }
 
     /**
@@ -238,7 +394,7 @@ class TriPayGateway implements PaymentGatewayInterface
                     'reference' => $reference,
                 ]);
 
-                if ($response->successful()) {
+                if ($response->successful() && ($response->json('success') !== false)) {
                     $json = $response->json();
                     $transactionData = $json['data'] ?? null;
                 }
@@ -254,7 +410,7 @@ class TriPayGateway implements PaymentGatewayInterface
                     'per_page' => 1,
                 ]);
 
-                if ($listResponse->successful()) {
+                if ($listResponse->successful() && ($listResponse->json('success') !== false)) {
                     $listJson = $listResponse->json();
                     $items = $listJson['data'] ?? [];
                     if (!empty($items)) {
@@ -280,7 +436,7 @@ class TriPayGateway implements PaymentGatewayInterface
                 ];
             }
 
-            $rawStatus = strtoupper($transactionData['status'] ?? 'UNPAID');
+            $rawStatus = strtoupper((string) ($transactionData['status'] ?? 'UNPAID'));
             $mappedStatus = PembelianStatus::PENDING;
 
             if ($rawStatus === 'PAID') {
@@ -296,11 +452,11 @@ class TriPayGateway implements PaymentGatewayInterface
                 'raw_status' => $rawStatus,
                 'payment_type' => $transactionData['payment_method'] ?? 'tripay',
                 'transaction_id' => $transactionData['reference'] ?? $reference,
-                'gross_amount' => (int) ($transactionData['amount'] ?? $amount),
+                'gross_amount' => (int) ($transactionData['amount'] ?? $transactionData['total_amount'] ?? $amount),
                 'fraud_status' => null,
                 'raw_response' => $transactionData,
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error('TriPay verifyStatus Exception', [
                 'order_id' => $orderId,
                 'error' => $e->getMessage(),

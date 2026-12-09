@@ -96,12 +96,18 @@ class TriPayController extends Controller
                 ]);
             }
 
-            // Verify amount consistency
-            if ($totalAmount > 0 && (int) $pembelian->harga_saat_beli !== $totalAmount) {
+            // Verify amount consistency (akomodasi fee_customer yang ditambahkan ke total_amount TriPay)
+            $feeCustomer = (int) ($payload['fee_customer'] ?? 0);
+            $netOrderAmount = max(0, $totalAmount - $feeCustomer);
+            $dbAmount = (int) round((float) $pembelian->harga_saat_beli);
+
+            if ($totalAmount > 0 && $dbAmount !== $totalAmount && $dbAmount !== $netOrderAmount) {
                 Log::warning('TriPay webhook rejected: amount mismatch', [
                     'order_id' => $merchantRef,
                     'db_amount' => $pembelian->harga_saat_beli,
-                    'webhook_amount' => $totalAmount,
+                    'webhook_total_amount' => $totalAmount,
+                    'webhook_fee_customer' => $feeCustomer,
+                    'webhook_net_amount' => $netOrderAmount,
                 ]);
                 return response()->json(['success' => false, 'message' => 'Amount mismatch'], 400);
             }

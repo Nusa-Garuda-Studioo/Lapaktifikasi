@@ -26,9 +26,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn () => route('login'));
 
         $middleware->web(append: [
-            \App\Http\Middleware\RedirectIfMustChangePassword::class,
-            \App\Http\Middleware\CheckMaintenanceMode::class,
             \App\Http\Middleware\CheckBannedUser::class,
+            \App\Http\Middleware\CheckMaintenanceMode::class,
+            \App\Http\Middleware\RedirectIfMustChangePassword::class,
+        ]);
+
+        $middleware->api(append: [
+            \App\Http\Middleware\CheckMaintenanceMode::class,
         ]);
 
         $middleware->alias([

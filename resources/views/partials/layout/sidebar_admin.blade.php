@@ -124,6 +124,12 @@
                             Kelola Voucher
                         </a>
                     </li>
+                    <li class="sidebar-menu-item @if(Request::segment(1) == 'admin' && Request::segment(2) == 'event') active @endif">
+                        <a href="{{ route('admin.event.index') }}">
+                            <i class="bi bi-lightning-charge text-lg"></i>
+                            Event &amp; Promo
+                        </a>
+                    </li>
                     <li class="sidebar-menu-item @if(Request::path() == 'mitra_industri' || Request::segment(1) == 'mitra_industri') active @endif">
                         <a href="{{ route('admin.mitra_industri') }}">
                             <i class="bi bi-buildings text-lg"></i>

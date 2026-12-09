@@ -105,19 +105,15 @@ class TelegramLinkService
                 'used_at' => now(),
             ]);
 
-            // Jika user adalah Seller, sinkronkan data toko dan aktifkan toko/produk
+            // Jika user adalah Seller, sinkronkan telegram_chat_id toko (jangan buka toko yang dibanned & jangan aktifkan ulang produk arsip secara massal)
             if ($user->isSeller()) {
                 $toko = Toko::where('user_id', $user->id)->first();
                 if ($toko) {
-                    $toko->update([
-                        'telegram_chat_id' => (string) $chatId,
-                        'status' => 'aktif',
-                    ]);
-
-                    // Otomatis aktifkan kembali produk seller jika toko/seller sebelumnya dinonaktifkan
-                    ProdukModel::where('id_toko', $toko->id_toko)->update([
-                        'status' => 'aktif',
-                    ]);
+                    $updateToko = ['telegram_chat_id' => (string) $chatId];
+                    if (!$toko->is_banned && $toko->status !== 'aktif' && $toko->telegram_grace_due_at !== null) {
+                        $updateToko['status'] = 'aktif';
+                    }
+                    $toko->update($updateToko);
                 }
             }
 

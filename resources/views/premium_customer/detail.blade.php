@@ -93,7 +93,11 @@
 
 @if($error = Session::get('error'))
 <script>
-    Swal.fire({ title: "Gagal", text: "{{ $error }}", icon: "error" });
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ title: "Gagal", text: @json($error), icon: "error" });
+        }
+    });
 </script>
 @endif
 
@@ -206,16 +210,39 @@
                     <livewire:product-variant-selector :product="$produk" />
                 --}}
 
-                <!-- 4. Price Box (Range / Single Price) [LEGACY BLADE + VANILLA JS] -->
-                <div class="shopee-price-box">
-                    <span class="shopee-price-label">Harga:</span>
-                    <span class="shopee-price-val" id="selected-price-display">
-                        @if($minPrice == $maxPrice)
-                            Rp {{ number_format($minPrice, 0, ',', '.') }}
-                        @else
-                            Rp {{ number_format($minPrice, 0, ',', '.') }} - Rp {{ number_format($maxPrice, 0, ',', '.') }}
-                        @endif
-                    </span>
+                <!-- 4. Price Box (Range / Single Price + Event Promo Info) -->
+                <div class="shopee-price-box flex-column align-items-start" style="gap: 6px;">
+                    <div id="detail-event-badges" class="d-none flex-wrap align-items-center" style="gap: 8px;">
+                        <a id="detail-event-link" href="#" class="badge px-2 py-1 text-decoration-none" style="background: #EDE9FE; color: #4312AD; font-weight: 700; font-size: 0.78rem; border-radius: 6px;">
+                            <i class="bi bi-lightning-charge-fill mr-1" aria-hidden="true"></i><span id="detail-event-name"></span>
+                        </a>
+                        <span id="detail-event-discount" class="badge px-2 py-1" style="background: #FEF2F2; color: #B91C1C; font-weight: 700; font-size: 0.78rem; border-radius: 6px;"></span>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-baseline" style="gap: 10px;">
+                        <span class="shopee-price-label">Harga:</span>
+                        <span class="shopee-price-val" id="selected-price-display">
+                            @if($minPrice == $maxPrice)
+                                Rp {{ number_format($minPrice, 0, ',', '.') }}
+                            @else
+                                Rp {{ number_format($minPrice, 0, ',', '.') }} - Rp {{ number_format($maxPrice, 0, ',', '.') }}
+                            @endif
+                        </span>
+                        <span id="selected-normal-price" class="d-none" style="color: #4B5563; text-decoration: line-through; font-size: 0.95rem; font-weight: 600;"></span>
+                    </div>
+
+                    <div id="detail-event-quota-wrap" class="d-none w-100 mt-1" style="max-width: 360px;">
+                        <div class="d-flex justify-content-between align-items-center mb-1" style="font-size: 0.78rem; color: #4B5563; font-weight: 600;">
+                            <span id="detail-event-quota-text"></span>
+                            <span id="detail-event-max-text"></span>
+                        </div>
+                        <div style="height: 6px; border-radius: 999px; background: #E5E7EB; overflow: hidden;">
+                            <div id="detail-event-quota-bar" style="height: 100%; width: 0%; background: #5417D7; border-radius: 999px;"></div>
+                        </div>
+                        <div id="detail-event-no-stack" class="d-none mt-2" style="font-size: 0.78rem; color: #92400E; font-weight: 600;">
+                            <i class="bi bi-info-circle mr-1" aria-hidden="true"></i>Harga promo Event tidak dapat digabung dengan kode voucher tambahan.
+                        </div>
+                    </div>
                 </div>
 
                 <!-- FORM CHECKOUT FORM [LEGACY BLADE + VANILLA JS] -->
@@ -225,16 +252,31 @@
 
                     @if(config('features.checkout_breakdown') && $customer)
                     <div class="my-3" id="checkout-vouchers">
-                        <label for="checkout-voucher-code" class="font-weight-bold">Kode voucher</label>
-                        <input class="form-control mb-2" id="checkout-voucher-code" name="kode_voucher" maxlength="255" autocomplete="off">
+                        <label for="checkout-voucher-code" class="font-weight-bold">Kode voucher (opsional)</label>
+                        <input class="form-control mb-2" id="checkout-voucher-code" name="kode_voucher" maxlength="50" autocomplete="off" placeholder="Masukkan kode voucher atau pilih di bawah">
                         <div class="font-weight-bold mb-2">Voucher tersedia</div>
                         @forelse($checkoutVouchers as $voucher)
+                        @php
+                            $isPercent = in_array(strtolower((string) ($voucher->tipe_diskon ?? '')), ['persen', 'persentase'], true);
+                            $diskonText = isset($voucher->nilai_diskon)
+                                ? ($isPercent
+                                    ? 'Diskon ' . rtrim(rtrim(number_format((float) $voucher->nilai_diskon, 2, ',', '.'), '0'), ',') . '%' . ($voucher->maksimal_potongan ? ' (maks. Rp ' . number_format((float) $voucher->maksimal_potongan, 0, ',', '.') . ')' : '')
+                                    : 'Potongan Rp ' . number_format((float) $voucher->nilai_diskon, 0, ',', '.'))
+                                : '';
+                        @endphp
                         <div class="border rounded p-2 mb-2 d-flex justify-content-between align-items-center checkout-voucher" data-minimum="{{ $voucher->minimal_transaksi }}">
-                            <span><strong>{{ $voucher->kode }}</strong><br><small class="voucher-reason text-muted">Pilih varian untuk melihat syarat</small></span>
-                            <button type="button" class="btn btn-sm btn-outline-primary voucher-use" data-code="{{ $voucher->kode }}" disabled>Pakai</button>
+                            <span>
+                                <strong>{{ $voucher->kode }}</strong>
+                                @if($diskonText)
+                                    <span class="text-primary font-weight-bold ml-1">{{ $diskonText }}</span>
+                                @endif
+                                <br>
+                                <small class="voucher-reason text-muted">Pilih varian untuk melihat syarat</small>
+                            </span>
+                            <button type="button" class="btn btn-sm btn-outline-primary voucher-use min-h-[44px] px-3" data-code="{{ $voucher->kode }}" disabled>Pakai</button>
                         </div>
                         @empty
-                        <p class="text-muted">Tidak ada voucher tersedia.</p>
+                        <p class="text-muted text-sm">Tidak ada voucher tersedia saat ini.</p>
                         @endforelse
                     </div>
                     @endif
@@ -247,19 +289,38 @@
                         </span>
                         <div class="shopee-pills-wrap">
                             @foreach($tipe->varianLayanan as $vIndex => $varian)
+                            @php
+                                $evItem = ($eventPromoMap ?? [])[(int) $varian->id_varian] ?? null;
+                                $effectivePrice = $evItem ? (float) $evItem->harga_promo : (float) $varian->harga;
+                                $evPayload = $evItem ? [
+                                    'event_name' => $evItem->event?->nama_event ?? 'Event Promo',
+                                    'event_url' => $evItem->event?->slug ? route('event.show', ['slug' => $evItem->event->slug]) : route('event.index'),
+                                    'discount_percent' => $evItem->discountPercent(),
+                                    'harga_normal_formatted' => 'Rp ' . number_format((float) $varian->harga, 0, ',', '.'),
+                                    'remaining_quota' => $evItem->remainingQuota(),
+                                    'kuota_promo' => (int) $evItem->kuota_promo,
+                                    'progress_percent' => $evItem->soldProgressPercent(),
+                                    'max_per_customer' => (int) ($evItem->max_per_customer ?: 1),
+                                    'allow_voucher_stacking' => (bool) ($evItem->event?->allow_voucher_stacking ?? false),
+                                ] : null;
+                            @endphp
                             <button type="button" 
                                     class="shopee-pill-btn {{ $varian->stok_tersedia <= 0 ? 'shopee-pill-disabled' : '' }}" 
                                     data-id="{{ $varian->id_varian }}"
-                                    data-harga="{{ $varian->harga }}"
-                                    data-harga-formatted="Rp {{ number_format($varian->harga, 0, ',', '.') }}"
+                                    data-harga="{{ $effectivePrice }}"
+                                    data-harga-formatted="Rp {{ number_format($effectivePrice, 0, ',', '.') }}"
                                     data-stok="{{ $varian->stok_tersedia }}"
                                     data-nama="{{ $varian->nama_varian }}"
+                                    @if($evPayload) data-event-promo="{{ json_encode($evPayload) }}" @endif
                                     onclick="selectVarian(this)"
                                     {{ $varian->stok_tersedia <= 0 ? 'disabled' : '' }}>
                                 <i class="bi bi-check2-circle"></i>
                                 {{ $varian->nama_varian }}
                                 @if($varian->durasi_hari)
                                     <small class="opacity-75">({{ $varian->durasi_hari }} Hari)</small>
+                                @endif
+                                @if($evPayload && $evPayload['discount_percent'] > 0)
+                                    <span class="badge ml-1" style="background: #FEF2F2; color: #B91C1C; font-size: 0.7rem; font-weight: 800;">-{{ $evPayload['discount_percent'] }}%</span>
                                 @endif
                             </button>
                             @endforeach
@@ -286,18 +347,10 @@
                         </span>
                     </div>
 
-                    <!-- 7. Input Kuantitas Stepper -->
-                    <div class="shopee-qty-wrap">
-                        <span class="shopee-variant-label mb-0 mr-2">Jumlah:</span>
-                        <button type="button" class="shopee-qty-btn" id="btn-qty-minus" onclick="updateQty(-1)">-</button>
-                        <input type="number" id="qty-input" name="qty" class="shopee-qty-input" value="1" min="1" readonly>
-                        <button type="button" class="shopee-qty-btn" id="btn-qty-plus" onclick="updateQty(1)">+</button>
-                    </div>
-
-                    <!-- 8. Tombol Aksi Utama (Desktop Layout) -->
+                    <!-- 7. Tombol Aksi Utama (Desktop Layout, 1 transaksi = 1 akun/akses digital) -->
                     <div class="shopee-action-row">
                         <button type="submit" class="shopee-btn-buy" id="btn-buy-desktop">
-                            <i class="bi bi-bag-check-fill" style="font-size: 1.15rem;"></i> Beli Sekarang
+                            <i class="bi bi-bag-check-fill" style="font-size: 1.15rem;" aria-hidden="true"></i> Beli Sekarang
                         </button>
                     </div>
                 </form>
@@ -443,12 +496,74 @@
     let selectedVarianStok = 0;
 
     function selectVarian(button) {
+        let evPromo = null;
+        const rawEvPromo = button.getAttribute('data-event-promo');
+        if (rawEvPromo) {
+            try { evPromo = JSON.parse(rawEvPromo); } catch (e) { evPromo = null; }
+        }
+
+        const voucherCodeInput = document.getElementById('checkout-voucher-code');
+        const blockVouchers = Boolean(evPromo && !evPromo.allow_voucher_stacking);
+        if (voucherCodeInput) {
+            voucherCodeInput.disabled = blockVouchers;
+            if (blockVouchers) {
+                voucherCodeInput.value = '';
+                voucherCodeInput.placeholder = 'Voucher nonaktif saat harga promo Event aktif';
+            } else {
+                voucherCodeInput.placeholder = 'Masukkan kode voucher atau pilih di bawah';
+            }
+        }
+
         document.querySelectorAll('.checkout-voucher').forEach(function (item) {
+            if (blockVouchers) {
+                item.style.opacity = '0.5';
+                item.querySelector('.voucher-reason').textContent = 'Tidak dapat digabung dengan harga promo Event';
+                item.querySelector('.voucher-use').disabled = true;
+                return;
+            }
             const missing = Math.max(0, Number(item.dataset.minimum) - Number(button.dataset.harga));
             item.style.opacity = missing > 0 ? '0.55' : '1';
             item.querySelector('.voucher-reason').textContent = missing > 0 ? 'Kurang Rp ' + new Intl.NumberFormat('id-ID').format(missing) : 'Memenuhi minimum belanja';
             item.querySelector('.voucher-use').disabled = missing > 0;
         });
+
+        // Update Event Promo Badges, Normal Price Strikethrough, & Quota Bar
+        const evBadges = document.getElementById('detail-event-badges');
+        const evLink = document.getElementById('detail-event-link');
+        const evName = document.getElementById('detail-event-name');
+        const evDiscount = document.getElementById('detail-event-discount');
+        const normalPriceEl = document.getElementById('selected-normal-price');
+        const quotaWrap = document.getElementById('detail-event-quota-wrap');
+        const quotaText = document.getElementById('detail-event-quota-text');
+        const maxText = document.getElementById('detail-event-max-text');
+        const quotaBar = document.getElementById('detail-event-quota-bar');
+        const noStackEl = document.getElementById('detail-event-no-stack');
+
+        if (evPromo) {
+            if (evBadges) { evBadges.classList.remove('d-none'); evBadges.classList.add('d-flex'); }
+            if (evLink) evLink.href = evPromo.event_url || '#';
+            if (evName) evName.textContent = evPromo.event_name || 'Event Promo';
+            if (evDiscount) {
+                evDiscount.textContent = evPromo.discount_percent > 0 ? ('Hemat ' + evPromo.discount_percent + '%') : 'Harga Promo';
+            }
+            if (normalPriceEl) {
+                normalPriceEl.textContent = evPromo.harga_normal_formatted || '';
+                normalPriceEl.classList.remove('d-none');
+            }
+            if (quotaWrap) quotaWrap.classList.remove('d-none');
+            if (quotaText) quotaText.textContent = 'Kuota Flash Sale tersisa ' + evPromo.remaining_quota + ' dari ' + evPromo.kuota_promo;
+            if (maxText) maxText.textContent = 'Maks. ' + evPromo.max_per_customer + '/akun';
+            if (quotaBar) quotaBar.style.width = Math.min(100, Math.max(6, Number(evPromo.progress_percent || 0))) + '%';
+            if (noStackEl) {
+                if (blockVouchers) noStackEl.classList.remove('d-none');
+                else noStackEl.classList.add('d-none');
+            }
+        } else {
+            if (evBadges) { evBadges.classList.add('d-none'); evBadges.classList.remove('d-flex'); }
+            if (normalPriceEl) normalPriceEl.classList.add('d-none');
+            if (quotaWrap) quotaWrap.classList.add('d-none');
+            if (noStackEl) noStackEl.classList.add('d-none');
+        }
         document.querySelectorAll('.shopee-pill-btn').forEach(btn => {
             btn.classList.remove('shopee-pill-active');
         });
@@ -484,7 +599,10 @@
         if (selectedVarianStok > 0) {
             if (stokBadge) {
                 stokBadge.className = 'shopee-stock-badge bg-success text-white';
-                stokBadge.innerHTML = '<i class="bi bi-check-circle-fill"></i> Stok Tersedia (Stok: ' + selectedVarianStok + ')';
+                const isDigitalProduct = {{ $produk->tipe_produk === 'digital' ? 'true' : 'false' }};
+                stokBadge.innerHTML = isDigitalProduct
+                    ? '<i class="bi bi-check-circle-fill"></i> Akses Digital Tersedia'
+                    : '<i class="bi bi-check-circle-fill"></i> Stok Tersedia (Stok: ' + selectedVarianStok + ')';
             }
             if (buyDesktop) buyDesktop.disabled = false;
             if (buyMobile) buyMobile.disabled = false;
@@ -496,15 +614,6 @@
             if (buyDesktop) buyDesktop.disabled = true;
             if (buyMobile) buyMobile.disabled = true;
         }
-
-        // Reset Qty input if larger than stock
-        const qtyInput = document.getElementById('qty-input');
-        if (qtyInput) {
-            let currentQty = parseInt(qtyInput.value) || 1;
-            if (currentQty > selectedVarianStok && selectedVarianStok > 0) {
-                qtyInput.value = 1;
-            }
-        }
     }
 
     // Auto-select first available variant on load
@@ -515,34 +624,43 @@
         }
     });
 
-    // 3. Stepper Kuantitas (+/-)
-    function updateQty(change) {
-        const qtyInput = document.getElementById('qty-input');
-        if (!qtyInput) return;
-
-        let currentQty = parseInt(qtyInput.value) || 1;
-        currentQty += change;
-
-        if (currentQty < 1) {
-            currentQty = 1;
+    // 3. Trigger Beli dari Sticky Bottom Bar di Mobile (Mendukung Legacy & Livewire)
+    let isSubmittingCheckout = false;
+    function lockCheckoutButtons() {
+        isSubmittingCheckout = true;
+        const buyDesktop = document.getElementById('btn-buy-desktop');
+        const buyMobile = document.getElementById('btn-buy-mobile');
+        if (buyDesktop) {
+            buyDesktop.disabled = true;
+            buyDesktop.innerHTML = '<span class="spinner-border spinner-border-sm mr-1" role="status" aria-hidden="true"></span> Memproses pesanan...';
         }
-
-        if (selectedVarianStok > 0 && currentQty > selectedVarianStok) {
-            currentQty = selectedVarianStok;
-            Swal.fire({
-                title: "Batas Stok",
-                text: "Kuantitas tidak dapat melebihi stok yang tersedia (" + selectedVarianStok + ")",
-                icon: "warning",
-                timer: 2000,
-                showConfirmButton: false
-            });
+        if (buyMobile) {
+            buyMobile.disabled = true;
+            buyMobile.innerHTML = '<span class="spinner-border spinner-border-sm mr-1" role="status" aria-hidden="true"></span> Memproses...';
         }
-
-        qtyInput.value = currentQty;
     }
 
-    // 4. Trigger Beli dari Sticky Bottom Bar di Mobile (Mendukung Legacy & Livewire)
     function triggerMobileBuy() {
+        if (isSubmittingCheckout) return;
+
+        const isUserAuth = {{ auth()->check() ? 'true' : 'false' }};
+        if (!isUserAuth) {
+            Swal.fire({
+                title: "Perlu Login",
+                text: "Silakan masuk ke akun Anda terlebih dahulu untuk melanjutkan proses pembelian.",
+                icon: "info",
+                showCancelButton: true,
+                confirmButtonText: "Login Sekarang",
+                cancelButtonText: "Nanti Saja",
+                confirmButtonColor: "#5417D7"
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    window.location.href = "{{ route('login') }}?redirect=" + encodeURIComponent(window.location.href);
+                }
+            });
+            return;
+        }
+
         const livewireForm = document.getElementById('livewire-checkout-form');
         if (livewireForm) {
             const hiddenInput = document.getElementById('livewire_input_id_varian');
@@ -554,25 +672,8 @@
                 });
                 return;
             }
+            lockCheckoutButtons();
             livewireForm.submit();
-            return;
-        }
-
-        const isUserAuth = {{ auth()->check() ? 'true' : 'false' }};
-        if (!isUserAuth) {
-            Swal.fire({
-                title: "Perlu Login",
-                text: "Silakan masuk ke akun Anda terlebih dahulu untuk melanjutkan proses pembelian.",
-                icon: "info",
-                showCancelButton: true,
-                confirmButtonText: "Login Sekarang",
-                cancelButtonText: "Nanti Saja",
-                confirmButtonColor: "#000000"
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    window.location.href = "{{ route('login') }}?redirect=" + encodeURIComponent(window.location.href);
-                }
-            });
             return;
         }
 
@@ -594,6 +695,7 @@
                 });
                 return;
             }
+            lockCheckoutButtons();
             legacyForm.submit();
         }
     }
@@ -608,11 +710,19 @@
         if (buyMobile) buyMobile.disabled = !data.is_available;
     });
 
-    // 5. Submit Form Validation
+    // 4. Submit Form Validation & Anti Double-Click
     document.querySelectorAll('.voucher-use').forEach(function (button) {
-        button.addEventListener('click', function () { document.getElementById('checkout-voucher-code').value = button.dataset.code; });
+        button.addEventListener('click', function () {
+            const input = document.getElementById('checkout-voucher-code');
+            if (input) input.value = button.dataset.code;
+        });
     });
     document.getElementById('checkout-form').addEventListener('submit', function(e) {
+        if (isSubmittingCheckout) {
+            e.preventDefault();
+            return;
+        }
+
         const isUserAuth = {{ auth()->check() ? 'true' : 'false' }};
         if (!isUserAuth) {
             e.preventDefault();
@@ -623,7 +733,7 @@
                 showCancelButton: true,
                 confirmButtonText: "Login Sekarang",
                 cancelButtonText: "Nanti Saja",
-                confirmButtonColor: "#000000"
+                confirmButtonColor: "#5417D7"
             }).then((result) => {
                 if (result.isConfirmed) {
                     window.location.href = "{{ route('login') }}?redirect=" + encodeURIComponent(window.location.href);
@@ -646,6 +756,8 @@
                 text: "Maaf, stok untuk varian ini sedang habis.",
                 icon: "error"
             });
+        } else {
+            lockCheckoutButtons();
         }
     });
 </script>

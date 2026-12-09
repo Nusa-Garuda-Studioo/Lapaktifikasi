@@ -16,17 +16,18 @@ class Produk extends Model
 
     protected $fillable = [
         'nama_produk',
+        'tipe_produk',
         'deskripsi',
         'gambar',
         'status',
         'id_toko',
     ];
 
-    /** Produk yang boleh tampil di halaman publik: aktif dan tokonya tidak dibanned. */
+    /** Produk yang boleh tampil di halaman publik: aktif dan tokonya aktif serta tidak dibanned. */
     public function scopePublik($query)
     {
         return $query->whereIn('status', ['aktif', 'active'])
-            ->whereDoesntHave('toko', fn ($toko) => $toko->where('is_banned', true));
+            ->whereHas('toko', fn ($toko) => $toko->where('status', 'aktif')->where('is_banned', false));
     }
 
     /** Satu-satunya URL kanonik produk (kartu, sitemap, schema, redirect). */

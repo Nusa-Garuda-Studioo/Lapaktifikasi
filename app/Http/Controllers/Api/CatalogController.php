@@ -109,7 +109,7 @@ class CatalogController extends ApiController
     public function getCatalog(Request $request)
     {
         $search = $request->input('search');
-        $tokoParam = $request->input('toko') ?? $request->input('id_toko');
+        $tokoParam = $request->route('id') ?? $request->input('toko') ?? $request->input('id_toko');
         $kategori = $request->input('kategori') ?? $request->input('tipe_produk'); // 'all', 'premium', 'digital'
         $perPage = (int) $request->input('per_page', 20);
 
@@ -201,12 +201,12 @@ class CatalogController extends ApiController
         ])->where('status', 'aktif');
 
         if (is_numeric($identifier)) {
-            $query->where('id', $identifier);
+            $query->where('id_produk', $identifier);
         } else {
             // Slug matching or ID embedded at the end
             if (preg_match('/-(\d+)$/', $identifier, $matches)) {
                 $productId = (int) $matches[1];
-                $query->where('id', $productId);
+                $query->where('id_produk', $productId);
             } else {
                 $query->where(function ($q) use ($identifier) {
                     $q->whereRaw("LOWER(REPLACE(nama_produk, ' ', '-')) = ?", [strtolower($identifier)]);
@@ -249,7 +249,7 @@ class CatalogController extends ApiController
         if ($produk->gambar) {
             $gallery[] = asset('assets/img/produk_premium/' . $produk->gambar);
         }
-        $screenshots = DB::table('tbl_screenshots_produk')->where('produk_id', $produk->id)->get();
+        $screenshots = DB::table('tbl_screenshots_produk')->where('produk_id', $produk->id_produk)->get();
         foreach ($screenshots as $ss) {
             if (isset($ss->folder) && isset($ss->gambar)) {
                 $gallery[] = asset('assets/' . $ss->folder . '/' . $ss->gambar);

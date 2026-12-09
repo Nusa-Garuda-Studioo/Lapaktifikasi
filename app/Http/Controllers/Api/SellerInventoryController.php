@@ -34,7 +34,7 @@ class SellerInventoryController extends ApiController
         $idProduk = $request->input('id_produk');
         $query = TipeLayanan::whereHas('produk', function($q) use ($toko) {
             $q->where('id_toko', $toko->id_toko);
-        })->with(['produk:id,nama_produk,tipe_produk', 'varianLayanan']);
+        })->with(['produk:id_produk,nama_produk,tipe_produk', 'varianLayanan']);
 
         if ($idProduk) {
             $query->where('id_produk', $idProduk);
@@ -52,14 +52,14 @@ class SellerInventoryController extends ApiController
         if (!$toko) return $this->sendError('Toko tidak ditemukan', [], 404);
 
         $validator = Validator::make($request->all(), [
-            'id_produk' => 'required|exists:tbl_produk,id',
+            'id_produk' => 'required|exists:tbl_produk,id_produk',
             'nama_tipe' => 'required|max:50',
             'status' => 'required|in:aktif,nonaktif',
         ]);
 
         if ($validator->fails()) return $this->sendError('Validasi gagal', $validator->errors()->toArray(), 422);
 
-        $produk = Produk::where('id', $request->id_produk)->where('id_toko', $toko->id_toko)->first();
+        $produk = Produk::where('id_produk', $request->id_produk)->where('id_toko', $toko->id_toko)->first();
         if (!$produk) return $this->sendError('Produk tidak ditemukan atau bukan milik Anda', [], 403);
 
         $tipe = TipeLayanan::create([
@@ -82,7 +82,7 @@ class SellerInventoryController extends ApiController
         }
 
         $validator = Validator::make($request->all(), [
-            'id_produk' => 'sometimes|exists:tbl_produk,id',
+            'id_produk' => 'sometimes|exists:tbl_produk,id_produk',
             'nama_tipe' => 'required|max:50',
             'status' => 'required|in:aktif,nonaktif',
         ]);
@@ -90,7 +90,7 @@ class SellerInventoryController extends ApiController
         if ($validator->fails()) return $this->sendError('Validasi gagal', $validator->errors()->toArray(), 422);
 
         if ($request->has('id_produk')) {
-            $prod = Produk::where('id', $request->id_produk)->where('id_toko', $toko->id_toko)->first();
+            $prod = Produk::where('id_produk', $request->id_produk)->where('id_toko', $toko->id_toko)->first();
             if (!$prod) return $this->sendError('Produk tujuan bukan milik Anda', [], 403);
             $tipe->id_produk = $request->id_produk;
         }
@@ -333,7 +333,7 @@ class SellerInventoryController extends ApiController
 
         $query = StokAkun::whereHas('varianLayanan.tipeLayanan.produk', function($q) use ($toko) {
             $q->where('id_toko', $toko->id_toko);
-        })->with(['varianLayanan.tipeLayanan.produk:id,nama_produk']);
+        })->with(['varianLayanan.tipeLayanan.produk:id_produk,nama_produk']);
 
         if ($idVarian) {
             $query->where('id_varian', $idVarian);
@@ -447,8 +447,8 @@ class SellerInventoryController extends ApiController
             return $this->sendError('Stok tidak ditemukan atau bukan milik Anda', [], 404);
         }
 
-        if ($stok->status === StokStatus::TERJUAL) {
-            return $this->sendError('Stok yang sudah terjual tidak dapat dihapus', [], 400);
+        if ($stok->status !== StokStatus::TERSEDIA) {
+            return $this->sendError('Stok yang sedang direservasi atau sudah terjual tidak dapat dihapus', [], 400);
         }
 
         $stok->delete();

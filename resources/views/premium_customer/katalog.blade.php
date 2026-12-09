@@ -63,7 +63,11 @@
 
 @if($error = Session::get('error'))
 <script>
-    Swal.fire({ title: "Gagal", text: "{{ $error }}", icon: "error" });
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ title: "Gagal", text: @json($error), icon: "error" });
+        }
+    });
 </script>
 @endif
 
@@ -166,7 +170,7 @@
     @endif
 
     @auth
-    @if(empty($customer->nomor_telepon) || empty(Auth::user()->name))
+    @if(Auth::user()->role_id == \App\Enums\Role::CUSTOMER->value && (empty($customer?->nomor_telepon) || empty(Auth::user()->name)))
     <div class="mono-alert-warning" role="alert">
         <i class="bi bi-exclamation-triangle-fill mr-1" aria-hidden="true"></i>
         <strong>Profil Belum Lengkap:</strong>
@@ -174,6 +178,10 @@
     </div>
     @endif
     @endauth
+
+    @if(!$toko)
+        @include('partials.event_banner', ['featuredEvent' => $featuredEvent ?? null])
+    @endif
 
     <!-- Category Filter & Connected Search Bar -->
     <div class="bg-white border border-gray-200 rounded-2xl p-3 sm:p-4 mb-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -216,7 +224,10 @@
     @if($produk->isNotEmpty())
         <div class="katalog-grid">
             @foreach($produk as $item)
-                @include('premium_customer.partials.product_card', ['item' => $item])
+                @include('premium_customer.partials.product_card', [
+                    'item' => $item,
+                    'eventPromo' => ($eventPromoMap[$item->id_produk] ?? null),
+                ])
             @endforeach
         </div>
     @else

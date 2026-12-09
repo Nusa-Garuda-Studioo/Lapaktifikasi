@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\MitraIndustri;
-use Illuminate\Support\Facades\File;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
 
 class MitraIndustriController extends Controller
 {
@@ -19,7 +19,7 @@ class MitraIndustriController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:255',
-            'image' => 'required|image|mimes:jpeg,png,jpg,svg,webp|max:2048',
+            'image' => 'required|file|mimes:jpeg,png,jpg,svg,webp|max:2048',
         ]);
 
         $mitra = new MitraIndustri();
@@ -34,6 +34,7 @@ class MitraIndustriController extends Controller
 
         $mitra->save();
         Cache::forget('api_landing_home');
+        Cache::forget('landing_mitras');
 
         return redirect()->back()->with('success', 'Mitra Industri berhasil ditambahkan!');
     }
@@ -42,15 +43,14 @@ class MitraIndustriController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:255',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,svg,webp|max:2048',
+            'image' => 'nullable|file|mimes:jpeg,png,jpg,svg,webp|max:2048',
         ]);
 
         $mitra = MitraIndustri::findOrFail($id);
         $mitra->name = $request->name;
 
         if ($request->hasFile('image')) {
-            // Delete old image
-            if (File::exists(public_path($mitra->image_path))) {
+            if (!empty($mitra->image_path) && File::exists(public_path($mitra->image_path))) {
                 File::delete(public_path($mitra->image_path));
             }
 
@@ -62,6 +62,7 @@ class MitraIndustriController extends Controller
 
         $mitra->save();
         Cache::forget('api_landing_home');
+        Cache::forget('landing_mitras');
 
         return redirect()->back()->with('success', 'Mitra Industri berhasil diupdate!');
     }
@@ -69,13 +70,14 @@ class MitraIndustriController extends Controller
     public function destroy($id)
     {
         $mitra = MitraIndustri::findOrFail($id);
-        
-        if (File::exists(public_path($mitra->image_path))) {
+
+        if (!empty($mitra->image_path) && File::exists(public_path($mitra->image_path))) {
             File::delete(public_path($mitra->image_path));
         }
-        
+
         $mitra->delete();
         Cache::forget('api_landing_home');
+        Cache::forget('landing_mitras');
 
         return redirect()->back()->with('success', 'Mitra Industri berhasil dihapus!');
     }
@@ -86,6 +88,7 @@ class MitraIndustriController extends Controller
         $mitra->is_active = !$mitra->is_active;
         $mitra->save();
         Cache::forget('api_landing_home');
+        Cache::forget('landing_mitras');
 
         $status = $mitra->is_active ? 'diaktifkan' : 'dinonaktifkan';
         return redirect()->back()->with('success', "Mitra Industri berhasil $status!");

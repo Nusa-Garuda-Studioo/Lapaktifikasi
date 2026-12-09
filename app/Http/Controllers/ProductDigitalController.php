@@ -52,12 +52,12 @@ class ProductDigitalController extends Controller
         }
 
         if ($role->role_id == 1) {
-            // Admin sees all products (read-only)
-            $semuaProduk = ProdukModel::with('toko')->get();
+            // Admin sees all digital products (read-only)
+            $semuaProduk = ProdukModel::with('toko')->where('tipe_produk', 'digital')->get();
         } else if ($role->role_id == 3) {
-            // Seller sees only their own products
+            // Seller sees only their own digital products
             $toko = Toko::where('user_id', $user_id)->first();
-            $semuaProduk = $toko ? ProdukModel::where('id_toko', $toko->id_toko)->get() : collect();
+            $semuaProduk = $toko ? ProdukModel::where('id_toko', $toko->id_toko)->where('tipe_produk', 'digital')->get() : collect();
         } else if ($role->role_id == 2) {
             // Customer: redirect to daftar toko
             return redirect('/daftar_toko');

@@ -26,6 +26,9 @@ class Voucher extends Model
         'berlaku_sampai',
         'scope',
         'id_toko',
+        'id_event',
+        'is_flash_drop',
+        'drop_label',
         'dibuat_oleh',
         'is_active',
     ];
@@ -36,7 +39,13 @@ class Voucher extends Model
             'berlaku_dari' => 'datetime',
             'berlaku_sampai' => 'datetime',
             'is_active' => 'boolean',
+            'is_flash_drop' => 'boolean',
         ];
+    }
+
+    public function event(): BelongsTo
+    {
+        return $this->belongsTo(EventPromo::class, 'id_event', 'id_event');
     }
 
     public function toko(): BelongsTo

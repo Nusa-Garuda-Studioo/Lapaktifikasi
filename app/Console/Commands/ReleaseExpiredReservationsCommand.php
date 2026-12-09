@@ -2,85 +2,111 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\PembelianStatus;
+use App\Enums\StokStatus;
+use App\Models\Pembelian;
+use App\Models\StokAkun;
+use App\Services\Gateways\PaymentGatewayFactory;
+use App\Services\PaymentProcessingService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use App\Models\Pembelian;
-use App\Models\StokAkun;
-use App\Enums\PembelianStatus;
-use App\Enums\StokStatus;
 
 class ReleaseExpiredReservationsCommand extends Command
 {
-    /**
-     * The name and signature of the console command.
-     *
-     * @var string
-     */
     protected $signature = 'app:release-expired-reservations';
 
-    /**
-     * The console command description.
-     *
-     * @var string
-     */
-    protected $description = 'Batch release expired stock reservations and expire overdue pending purchases';
+    protected $description = 'Batch release expired stock reservations and expire overdue pending purchases safely';
 
-    /**
-     * Execute the console command.
-     */
+    protected PaymentProcessingService $paymentProcessor;
+
+    public function __construct(PaymentProcessingService $paymentProcessor)
+    {
+        parent::__construct();
+        $this->paymentProcessor = $paymentProcessor;
+    }
+
     public function handle(): int
     {
         $now = now();
         $releasedPurchasesCount = 0;
-        $releasedStockCount = 0;
+        $recoveredPaidCount = 0;
 
-        // 1. Ambil transaksi pembelian PENDING yang reserved_until sudah kedaluwarsa
         $expiredPurchases = Pembelian::where('status', PembelianStatus::PENDING)
             ->whereNotNull('reserved_until')
             ->where('reserved_until', '<', $now)
-            ->with('stokAkun')
             ->get();
 
         foreach ($expiredPurchases as $pembelian) {
-            DB::transaction(function () use ($pembelian, &$releasedPurchasesCount, &$releasedStockCount) {
-                // Rilis stok akun yang di-reserve
-                if ($pembelian->id_stok) {
-                    $stok = StokAkun::find($pembelian->id_stok);
-                    if ($stok && $stok->status === StokStatus::RESERVED) {
-                        $stok->update([
-                            'status' => StokStatus::TERSEDIA,
-                            'reserved_at' => null,
-                            'reserved_expired_at' => null,
-                            'id_pembelian' => null,
+            // Jika order sudah memiliki transaksi aktif di gateway, verifikasi status ke gateway sebelum membatalkan
+            if (!empty($pembelian->payment_gateway) && !empty($pembelian->gateway_reference)) {
+                try {
+                    $gateway = PaymentGatewayFactory::make($pembelian->payment_gateway);
+                    $statusData = $gateway->verifyStatus($pembelian->order_id, (int) round((float) $pembelian->harga_saat_beli));
+
+                    if ($statusData['status'] === PembelianStatus::SUCCESS) {
+                        $this->paymentProcessor->markAsSuccess($pembelian, [
+                            'payment_type' => $statusData['payment_type'] ?? $pembelian->payment_gateway,
+                            'payment_gateway' => $pembelian->payment_gateway,
+                            'gross_amount' => $statusData['gross_amount'] ?? $pembelian->harga_saat_beli,
+                            'transaction_id' => $statusData['transaction_id'] ?? $pembelian->gateway_reference,
                         ]);
-                        $releasedStockCount++;
+                        $recoveredPaidCount++;
+                        continue;
                     }
+
+                    // Untuk Pakasir, usahakan cancel di sisi Pakasir agar link lama tidak tetap dibayar
+                    if ($pembelian->payment_gateway === 'pakasir') {
+                        $gateway->cancelTransaction($pembelian->order_id, (int) round((float) $pembelian->harga_saat_beli));
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('ReleaseExpiredReservationsCommand: gagal cek gateway sebelum expire', [
+                        'order_id' => $pembelian->order_id,
+                        'gateway' => $pembelian->payment_gateway,
+                        'error' => $e->getMessage(),
+                    ]);
                 }
+            }
 
-                Pembelian::$sumberPerubahan = 'scheduler_batch_release';
-                $pembelian->update(['status' => PembelianStatus::EXPIRED]);
-                Pembelian::$sumberPerubahan = null;
-
-                $releasedPurchasesCount++;
-            });
+            $this->paymentProcessor->markAsFailed($pembelian, 'expire', 'scheduler_batch_release');
+            $releasedPurchasesCount++;
         }
 
-        // 2. Bersihkan orphan reserved stock (stok yang berstatus RESERVED dan reserved_expired_at lewat)
-        $orphanUpdated = StokAkun::where('status', StokStatus::RESERVED)
-            ->whereNotNull('reserved_expired_at')
-            ->where('reserved_expired_at', '<', $now)
-            ->update([
-                'status' => StokStatus::TERSEDIA,
-                'reserved_at' => null,
-                'reserved_expired_at' => null,
-                'id_pembelian' => null,
-            ]);
+        // Bersihkan orphan reserved stock yang tidak lagi terikat ke pesanan PENDING aktif
+        $orphanUpdated = DB::transaction(function () use ($now) {
+            $orphans = StokAkun::where('status', StokStatus::RESERVED)
+                ->whereNotNull('reserved_expired_at')
+                ->where('reserved_expired_at', '<', $now)
+                ->lockForUpdate()
+                ->get();
 
-        $totalReleasedStock = $releasedStockCount + $orphanUpdated;
+            $count = 0;
+            foreach ($orphans as $stok) {
+                $stillActivePending = $stok->id_pembelian
+                    ? Pembelian::where('id_pembelian', $stok->id_pembelian)
+                        ->where('status', PembelianStatus::PENDING)
+                        ->where('reserved_until', '>=', $now)
+                        ->exists()
+                    : false;
 
-        if ($releasedPurchasesCount > 0 || $totalReleasedStock > 0) {
-            $msg = "Auto-released: {$releasedPurchasesCount} expired purchases, {$totalReleasedStock} stock accounts restored to TERSEDIA.";
+                if ($stillActivePending) {
+                    continue;
+                }
+
+                $stok->update([
+                    'status' => StokStatus::TERSEDIA,
+                    'reserved_at' => null,
+                    'reserved_expired_at' => null,
+                    'id_pembelian' => null,
+                ]);
+                $count++;
+            }
+
+            return $count;
+        });
+
+        if ($releasedPurchasesCount > 0 || $orphanUpdated > 0 || $recoveredPaidCount > 0) {
+            $msg = "Auto-released: {$releasedPurchasesCount} expired purchases, {$recoveredPaidCount} recovered PAID, {$orphanUpdated} orphan stock restored.";
             $this->info($msg);
             Log::info("ReleaseExpiredReservationsCommand: {$msg}");
         } else {

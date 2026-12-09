@@ -18,7 +18,7 @@
         @endif
     @endif
 
-    @if(Auth::user()->role_id == \App\Enums\Role::CUSTOMER->value)
+    @if(Auth::user()->role_id == \App\Enums\Role::CUSTOMER->value && !request()->routeIs('metode_pembayaran'))
         @php
             $customer = \Illuminate\Support\Facades\Cache::remember('customer_user_' . Auth::id(), 300, function () {
                 return \App\Models\CustomerModel::where('user_id', Auth::id())->first();
@@ -40,7 +40,7 @@
                     <i class="bi bi-exclamation-triangle-fill text-lg flex-shrink-0" aria-hidden="true"></i>
                     <span>Anda memiliki transaksi pembayaran yang belum diselesaikan (Order ID: {{ $pendingPembelian->order_id }}).</span>
                 </div>
-                <a href="{{ route('bukti_pembayaran.status', ['order_id' => $pendingPembelian->order_id]) }}"
+                <a href="{{ route('metode_pembayaran', ['order_id' => $pendingPembelian->order_id]) }}"
                     class="w-full sm:w-auto min-h-[44px] px-4 py-2 bg-[#92400E] hover:bg-amber-950 text-white rounded-xl text-xs font-bold whitespace-nowrap inline-flex items-center justify-center no-underline transition-colors">
                     Selesaikan Pembayaran
                 </a>

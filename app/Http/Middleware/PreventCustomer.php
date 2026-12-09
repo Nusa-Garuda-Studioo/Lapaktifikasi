@@ -18,6 +18,9 @@ class PreventCustomer
      */
     public function handle(Request $request, Closure $next): Response
     {
+        if (!Auth::check()) {
+            abort(403, 'Forbidden access.');
+        }
         $role = Auth::user()->role_id;
         if ($role != 1 && $role != 3) {
             abort(403, 'Forbidden access.');

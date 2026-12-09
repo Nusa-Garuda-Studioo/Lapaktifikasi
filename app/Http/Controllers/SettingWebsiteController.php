@@ -30,11 +30,11 @@ class SettingWebsiteController extends Controller
             'contact_phone' => 'nullable|string|max:50',
             'address' => 'nullable|string',
             'maps_embed_url' => 'nullable|string',
-            'logo' => 'nullable|image|mimes:jpeg,png,jpg,svg,webp|max:2048',
-            'favicon' => 'nullable|image|mimes:jpeg,png,jpg,ico,svg|max:1024',
-            'auth_hero' => 'nullable|image|mimes:jpeg,png,jpg,svg,webp|max:3072',
-            'visi_logo' => 'nullable|image|mimes:jpeg,png,jpg,svg,webp|max:2048',
-            'misi_logo' => 'nullable|image|mimes:jpeg,png,jpg,svg,webp|max:2048',
+            'logo' => 'nullable|file|mimes:jpeg,png,jpg,svg,webp|max:2048',
+            'favicon' => 'nullable|file|mimes:jpeg,png,jpg,ico,svg|max:1024',
+            'auth_hero' => 'nullable|file|mimes:jpeg,png,jpg,svg,webp|max:3072',
+            'visi_logo' => 'nullable|file|mimes:jpeg,png,jpg,svg,webp|max:2048',
+            'misi_logo' => 'nullable|file|mimes:jpeg,png,jpg,svg,webp|max:2048',
         ]);
 
         $isMidtrans = $request->boolean('is_midtrans_active');
@@ -47,7 +47,7 @@ class SettingWebsiteController extends Controller
                 ->withErrors(['payment_gateways' => 'Minimal salah satu Gateway Pembayaran harus aktif agar pelanggan dapat bertransaksi.']);
         }
 
-        $settings = SettingWebsite::first();
+        $settings = SettingWebsite::first() ?? new SettingWebsite();
 
         $settings->site_name = $request->site_name;
         $settings->site_description = $request->site_description;
@@ -55,13 +55,18 @@ class SettingWebsiteController extends Controller
         $settings->contact_phone = $request->contact_phone;
         $settings->address = $request->address;
 
-        $mapsEmbed = $request->maps_embed_url;
-        if (!empty($mapsEmbed)) {
+        $mapsEmbed = trim((string) $request->maps_embed_url);
+        if ($mapsEmbed !== '') {
             if (preg_match('/src=[\'"]([^\'"]+)[\'"]/', $mapsEmbed, $matches)) {
-                $mapsEmbed = $matches[1];
+                $mapsEmbed = trim($matches[1]);
+            }
+            if (!filter_var($mapsEmbed, FILTER_VALIDATE_URL) || !str_starts_with(strtolower($mapsEmbed), 'https://')) {
+                return redirect()->back()
+                    ->withInput()
+                    ->withErrors(['maps_embed_url' => 'URL Maps Embed harus berupa tautan https:// yang valid.']);
             }
         }
-        $settings->maps_embed_url = $mapsEmbed;
+        $settings->maps_embed_url = $mapsEmbed !== '' ? $mapsEmbed : null;
 
         $settings->is_midtrans_active = $isMidtrans;
         $settings->is_tripay_active = $isTripay;

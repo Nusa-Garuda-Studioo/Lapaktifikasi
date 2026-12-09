@@ -33,6 +33,8 @@ Route::prefix('v1')->namespace('App\Http\Controllers\Api')->group(function () {
     Route::get('/payment-channels', 'PublicController@getPaymentChannels');
     Route::get('/news', 'PublicController@getNews');
     Route::get('/news/{slug}', 'PublicController@getNewsDetail');
+    Route::get('/events', 'EventController@index');
+    Route::get('/events/{slug}', 'EventController@show');
 
     // Public Catalog & Stores
     Route::get('/toko', 'CatalogController@getShops');
@@ -58,14 +60,19 @@ Route::prefix('v1')->namespace('App\Http\Controllers\Api')->group(function () {
         Route::get('/profile', 'ProfileController@getProfile');
         Route::post('/profile/update', 'ProfileController@updateProfile');
 
+        // Event Reminders (All Authenticated Roles)
+        Route::post('/events/{id}/remind', 'EventController@remind');
+        Route::delete('/events/{id}/remind', 'EventController@unremind');
+
         // Customer Only Features
         Route::middleware('only.customer')->group(function () {
             // Checkout & Pembayaran (Protected with Checkout Rate Limiter)
             Route::middleware('throttle:checkout_rate_limit')->group(function () {
                 Route::post('/checkout', 'CheckoutController@checkout');
                 Route::post('/pembayaran/generate/{order_id}', 'CheckoutController@generateTransaction');
-                Route::get('/pembayaran/status/{order_id}', 'CheckoutController@status');
             });
+            Route::get('/pembayaran/status/{order_id}', 'CheckoutController@status')
+                ->middleware('throttle:60,1');
             
             // Premium Customer Data, Orders & Downloads
             Route::get('/customer/member', 'CustomerPremiumController@getMemberData');

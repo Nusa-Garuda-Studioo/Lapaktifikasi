@@ -98,7 +98,7 @@
                         <span class="mobile-data-card-value small">{{ strtoupper($gw) }} ({{ strtoupper($methodName) }})</span>
                     </div>
                     <div class="mobile-data-card-actions">
-                        <button type="button" class="btn btn-outline-primary font-weight-bold" style="border-radius: 10px;" onclick='viewStatusLogs(@json($item))'>
+                        <button type="button" class="btn btn-outline-primary font-weight-bold" style="border-radius: 10px;" data-order="{{ json_encode($item) }}" onclick="viewStatusLogsFromEl(this)">
                             <i class="bi bi-info-circle" aria-hidden="true"></i> Detail &amp; Log
                         </button>
                         @if($item->status->value == 'pending')
@@ -112,41 +112,41 @@
                 <div class="text-center text-muted py-4">Belum ada order premium.</div>
             @endforelse
         @else
-            @forelse($stokTerjual as $item)
+            @forelse($orders as $item)
                 <div class="mobile-data-card">
                     <div class="mobile-data-card-head">
                         <div style="min-width: 0;">
-                            @if(isset($item->pembelian))
-                                <code class="font-weight-bold" style="color: #4312ad;">{{ $item->pembelian->order_id }}</code>
-                            @else
-                                <span class="text-muted">-</span>
-                            @endif
-                            <div class="small text-muted">{{ $item->tanggal_terjual ? $item->tanggal_terjual->format('d-m-Y H:i') : '-' }}</div>
+                            <code class="font-weight-bold" style="color: #4312ad;">{{ $item->order_id }}</code>
+                            <div class="small text-muted">{{ $item->created_at ? $item->created_at->format('d-m-Y H:i') : '-' }}</div>
                         </div>
-                        <span class="font-weight-bold" style="color: #15803d;">Rp {{ number_format($item->pembelian->harga_saat_beli ?? 0, 0, ',', '.') }}</span>
+                        <span class="font-weight-bold" style="color: #15803d;">Rp {{ number_format($item->harga_saat_beli ?? 0, 0, ',', '.') }}</span>
                     </div>
                     <div class="mobile-data-card-row">
                         <span class="mobile-data-card-label">Paket</span>
                         <span class="mobile-data-card-value">{{ $item->varianLayanan?->tipeLayanan?->produk?->nama_produk ?? '-' }} - {{ $item->varianLayanan?->tipeLayanan?->nama_tipe ?? '-' }} ({{ $item->varianLayanan?->nama_varian ?? '-' }})</span>
                     </div>
                     <div class="mobile-data-card-row">
-                        <span class="mobile-data-card-label">Akun</span>
-                        <span class="mobile-data-card-value"><code>{{ $item->email_username }}</code></span>
+                        <span class="mobile-data-card-label">Akun / Akses</span>
+                        <span class="mobile-data-card-value">
+                            @if($item->stokAkun)
+                                <code>{{ $item->stokAkun->email_username }}</code>
+                            @else
+                                <span class="dash-badge dash-badge-info">Produk Digital</span>
+                            @endif
+                        </span>
                     </div>
                     <div class="mobile-data-card-row">
                         <span class="mobile-data-card-label">Pembeli</span>
-                        <span class="mobile-data-card-value font-weight-normal">{{ $item->pembelian->customer->user->name ?? '-' }}</span>
+                        <span class="mobile-data-card-value font-weight-normal">{{ $item->customer->user->name ?? '-' }}</span>
                     </div>
-                    @if(isset($item->pembelian))
                     <div class="mobile-data-card-actions">
-                        <button type="button" class="btn btn-outline-primary font-weight-bold" style="border-radius: 10px;" onclick='viewStatusLogs(@json($item->pembelian))'>
+                        <button type="button" class="btn btn-outline-primary font-weight-bold" style="border-radius: 10px;" data-order="{{ json_encode($item) }}" onclick="viewStatusLogsFromEl(this)">
                             <i class="bi bi-info-circle" aria-hidden="true"></i> Lihat Detail Transaksi
                         </button>
                     </div>
-                    @endif
                 </div>
             @empty
-                <div class="text-center text-muted py-4">Belum ada akun premium yang terjual.</div>
+                <div class="text-center text-muted py-4">Belum ada penjualan yang selesai.</div>
             @endforelse
         @endif
     </div>
@@ -179,7 +179,7 @@
                         <td>{{ $index + 1 }}</td>
                         <td class="text-nowrap small">{{ $item->created_at->format('d-m-Y H:i') }}</td>
                         <td>
-                            <button type="button" class="btn btn-link p-0 font-weight-bold text-left" style="color: #4312ad;" onclick='viewStatusLogs(@json($item))'>
+                            <button type="button" class="btn btn-link p-0 font-weight-bold text-left" style="color: #4312ad;" data-order="{{ json_encode($item) }}" onclick="viewStatusLogsFromEl(this)">
                                 <code>{{ $item->order_id }}</code>
                             </button>
                         </td>
@@ -214,7 +214,7 @@
                             @endif
                         </td>
                         <td class="text-center text-nowrap">
-                            <button type="button" class="btn btn-sm btn-outline-primary font-weight-bold" title="Detail & Riwayat" aria-label="Detail & Riwayat {{ $item->order_id }}" onclick='viewStatusLogs(@json($item))'>
+                            <button type="button" class="btn btn-sm btn-outline-primary font-weight-bold" title="Detail & Riwayat" aria-label="Detail & Riwayat {{ $item->order_id }}" data-order="{{ json_encode($item) }}" onclick="viewStatusLogsFromEl(this)">
                                 <i class="bi bi-info-circle" aria-hidden="true"></i>
                             </button>
                             @if($item->status->value == 'pending')
@@ -230,27 +230,29 @@
                     </tr>
                     @endforelse
                 @else
-                    @forelse($stokTerjual as $index => $item)
+                    @forelse($orders as $index => $item)
                     <tr>
                         <td>{{ $index + 1 }}</td>
-                        <td class="text-nowrap small">{{ $item->tanggal_terjual ? $item->tanggal_terjual->format('d-m-Y H:i') : '-' }}</td>
+                        <td class="text-nowrap small">{{ $item->created_at ? $item->created_at->format('d-m-Y H:i') : '-' }}</td>
                         <td>
-                            @if(isset($item->pembelian))
-                            <button type="button" class="btn btn-link p-0 font-weight-bold text-left" style="color: #4312ad;" onclick='viewStatusLogs(@json($item->pembelian))'>
-                                <code>{{ $item->pembelian->order_id }}</code>
+                            <button type="button" class="btn btn-link p-0 font-weight-bold text-left" style="color: #4312ad;" data-order="{{ json_encode($item) }}" onclick="viewStatusLogsFromEl(this)">
+                                <code>{{ $item->order_id }}</code>
                             </button>
-                            @else
-                            -
-                            @endif
                         </td>
                         <td>{{ $item->varianLayanan?->tipeLayanan?->produk?->nama_produk ?? '-' }} - {{ $item->varianLayanan?->tipeLayanan?->nama_tipe ?? '-' }} ({{ $item->varianLayanan?->nama_varian ?? '-' }})</td>
-                        <td><code>{{ $item->email_username }}</code></td>
-                        <td>{{ $item->pembelian->customer->user->name ?? '-' }} <small class="text-muted d-block">{{ $item->pembelian->customer->user->email ?? '-' }}</small></td>
-                        <td class="font-weight-bold text-nowrap">Rp {{ number_format($item->pembelian->harga_saat_beli ?? 0, 0, ',', '.') }}</td>
+                        <td>
+                            @if($item->stokAkun)
+                                <code>{{ $item->stokAkun->email_username }}</code>
+                            @else
+                                <span class="dash-badge dash-badge-info">Produk Digital</span>
+                            @endif
+                        </td>
+                        <td>{{ $item->customer->user->name ?? '-' }} <small class="text-muted d-block">{{ $item->customer->user->email ?? '-' }}</small></td>
+                        <td class="font-weight-bold text-nowrap">Rp {{ number_format($item->harga_saat_beli ?? 0, 0, ',', '.') }}</td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="text-center text-muted py-4">Belum ada akun premium yang terjual.</td>
+                        <td colspan="7" class="text-center text-muted py-4">Belum ada penjualan yang selesai.</td>
                     </tr>
                     @endforelse
                 @endif
@@ -363,6 +365,15 @@
 <script>
     let currentModalOrderId = null;
 
+    function viewStatusLogsFromEl(btn) {
+        try {
+            const payload = JSON.parse(btn.getAttribute('data-order') || '{}');
+            viewStatusLogs(payload);
+        } catch (e) {
+            // ignore malformed JSON
+        }
+    }
+
     function viewStatusLogs(pembelian) {
         if (!pembelian) return;
 
@@ -413,11 +424,16 @@
 
         const checkStatusContainer = document.getElementById('modal-check-status-container');
         if (checkStatusContainer) {
-            checkStatusContainer.innerHTML = `
-                <button type="button" class="btn btn-sm btn-outline-primary font-weight-bold btn-block" style="min-height: 40px;" onclick="checkPaymentStatusManual('${pembelian.order_id}')">
-                    <i class="bi bi-arrow-clockwise mr-1"></i> Cek Status Pembayaran (Sync ${gateway.toUpperCase()})
-                </button>
-            `;
+            checkStatusContainer.textContent = '';
+            if ({{ Auth::user()->role_id == 1 ? 'true' : 'false' }}) {
+                const syncBtn = document.createElement('button');
+                syncBtn.type = 'button';
+                syncBtn.className = 'btn btn-sm btn-outline-primary font-weight-bold btn-block';
+                syncBtn.style.minHeight = '40px';
+                syncBtn.textContent = `Cek Status Pembayaran (Sync ${gateway.toUpperCase()})`;
+                syncBtn.addEventListener('click', () => checkPaymentStatusManual(pembelian.order_id));
+                checkStatusContainer.appendChild(syncBtn);
+            }
         }
 
         const waSection = document.getElementById('modal-wa-section');
@@ -444,12 +460,14 @@
 
             document.getElementById('modal-wa-response').innerText = pembayaran.wa_response || '-';
 
-            if (currentStatus === 'success') {
+            if (currentStatus === 'success' && {{ Auth::user()->role_id == 1 ? 'true' : 'false' }}) {
                 retryBtnContainer.innerHTML = `
                     <button type="button" class="btn btn-sm font-weight-bold btn-block text-white" style="min-height: 40px; background: #5417d7;" onclick="retryWhatsapp(${pembayaran.id_pembayaran})">
                         <i class="bi bi-whatsapp mr-1"></i> Kirim Ulang WA
                     </button>
                 `;
+            } else if (currentStatus === 'success') {
+                retryBtnContainer.innerHTML = '<small class="text-muted">Hubungi admin jika perlu pengiriman ulang notifikasi WA.</small>';
             } else {
                 retryBtnContainer.innerHTML = '<small class="text-muted">Retry WA hanya tersedia untuk transaksi sukses.</small>';
             }
@@ -486,13 +504,33 @@
                                       (log.status_baru === 'pending' ? 'dash-badge-warning' :
                                       (log.status_baru === 'expired' ? 'dash-badge-info' : 'dash-badge-danger'));
 
-                tr.innerHTML = `
-                    <td class="text-nowrap small">${formattedDate}</td>
-                    <td><span class="dash-badge ${oldBadgeClass}">${oldStatus}</span></td>
-                    <td><span class="dash-badge ${newBadgeClass}">${newStatus}</span></td>
-                    <td><span class="dash-badge dash-badge-info">${log.sumber_perubahan}</span></td>
-                    <td class="text-muted small">${log.keterangan || '-'}</td>
-                `;
+                const tdDate = document.createElement('td');
+                tdDate.className = 'text-nowrap small';
+                tdDate.textContent = formattedDate;
+
+                const tdOld = document.createElement('td');
+                const spanOld = document.createElement('span');
+                spanOld.className = `dash-badge ${oldBadgeClass}`;
+                spanOld.textContent = oldStatus;
+                tdOld.appendChild(spanOld);
+
+                const tdNew = document.createElement('td');
+                const spanNew = document.createElement('span');
+                spanNew.className = `dash-badge ${newBadgeClass}`;
+                spanNew.textContent = newStatus;
+                tdNew.appendChild(spanNew);
+
+                const tdSrc = document.createElement('td');
+                const spanSrc = document.createElement('span');
+                spanSrc.className = 'dash-badge dash-badge-info';
+                spanSrc.textContent = log.sumber_perubahan || '-';
+                tdSrc.appendChild(spanSrc);
+
+                const tdNote = document.createElement('td');
+                tdNote.className = 'text-muted small';
+                tdNote.textContent = log.keterangan || '-';
+
+                tr.append(tdDate, tdOld, tdNew, tdSrc, tdNote);
                 tbody.appendChild(tr);
             });
         }

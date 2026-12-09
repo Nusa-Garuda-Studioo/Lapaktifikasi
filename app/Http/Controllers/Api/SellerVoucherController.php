@@ -44,12 +44,12 @@ class SellerVoucherController extends ApiController
 
         if ($validator->fails()) return $this->sendError('Validasi gagal', $validator->errors()->toArray(), 422);
 
-        $data = $request->all();
+        $data = $validator->validated();
         $data['id_toko'] = $toko->id_toko;
         $data['scope'] = 'toko_spesifik';
         $data['kode'] = strtoupper(trim($data['kode']));
         if ($data['tipe_diskon'] === 'persentase') $data['tipe_diskon'] = 'persen';
-        $data['is_active'] = $request->has('is_active') ? $request->is_active : true;
+        $data['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : true;
 
         $voucher = Voucher::create($data);
 
@@ -81,7 +81,9 @@ class SellerVoucherController extends ApiController
 
         if ($validator->fails()) return $this->sendError('Validasi gagal', $validator->errors()->toArray(), 422);
 
-        $data = $request->all();
+        $data = $validator->validated();
+        $data['id_toko'] = $toko->id_toko;
+        $data['scope'] = 'toko_spesifik';
         $data['kode'] = strtoupper(trim($data['kode']));
         if (isset($data['tipe_diskon']) && $data['tipe_diskon'] === 'persentase') $data['tipe_diskon'] = 'persen';
         

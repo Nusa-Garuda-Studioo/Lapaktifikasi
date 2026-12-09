@@ -417,7 +417,7 @@ class LaporanService
 
         // Baris 3: Buka Dashboard Admin
         $buttons[] = [
-            [['text' => '🌐 Buka Dashboard Admin', 'url' => $adminUrl]],
+            ['text' => '🌐 Buka Dashboard Admin', 'url' => $adminUrl],
         ];
 
         return ['inline_keyboard' => $buttons];

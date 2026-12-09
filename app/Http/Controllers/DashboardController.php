@@ -59,9 +59,9 @@ class DashboardController extends Controller
         // Premium sales today
         $premiumSales = Pembayaran::whereDate('tanggal_bayar', $hari_ini)->sum('jumlah_dibayar');
 
-        $total = $legacySales + $premiumSales;
+        $total = (float) $legacySales + (float) $premiumSales;
 
-        return number_format($total, 0, ',', '.');
+        return $total;
     }
 
     protected function getTotalBarangTerjualHariIni($hari_ini)
@@ -203,18 +203,18 @@ class DashboardController extends Controller
             ->whereBetween('tanggal_bayar', [$startDate, $endDate])
             ->sum('jumlah_dibayar');
 
-        $total_omzet_raw = $legacy_omzet + $premium_omzet;
-        $total_penjualan = number_format($total_omzet_raw, 0, ',', '.');
+        $total_omzet_raw = (float) $legacy_omzet + (float) $premium_omzet;
+        $total_penjualan = $total_omzet_raw;
 
         // 3. Saldo berjalan toko ini saat ini
         $saldo_toko = $toko->saldo;
 
-        // 4. Total produk terjual (akumulasi, khusus toko ini)
+        // 4. Total produk terjual (akumulasi premium + digital, khusus toko ini)
         $legacy_terjual = ProdukTerjualModel::whereHas('produk', function($query) use ($toko_id) {
             $query->where('id_toko', $toko_id);
         })->sum('jumlah_terjual');
 
-        $premium_terjual = \App\Models\StokAkun::where('status', \App\Enums\StokStatus::TERJUAL)
+        $premium_terjual = Pembelian::where('status', PembelianStatus::SUCCESS)
             ->whereHas('varianLayanan.tipeLayanan.produk', function ($query) use ($toko_id) {
                 $query->where('id_toko', $toko_id);
             })
@@ -228,14 +228,9 @@ class DashboardController extends Controller
             ->orderBy('id', 'desc')
             ->get();
 
-        // 6. Tiket laporan kendala garansi pelanggan terkait toko ini
-        $tiket_kendala = \App\Models\Laporan::with(['user.customer', 'pesan'])
-            ->where(function ($q) use ($user_id, $toko_id) {
-                $q->where('assigned_to', $user_id)
-                  ->orWhereHas('user.customer.pembelian.varianLayanan.tipeLayanan.produk', function ($qp) use ($toko_id) {
-                      $qp->where('id_toko', $toko_id);
-                  });
-            })
+        // 6. Tiket laporan kendala garansi pelanggan yang benar-benar milik pesanan toko ini
+        $tiket_kendala = app(\App\Services\Laporan\TicketAccess::class)
+            ->scope(\App\Models\Laporan::with(['user.customer', 'pesan']), $user)
             ->latest()
             ->take(6)
             ->get();

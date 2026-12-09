@@ -52,7 +52,7 @@ class KelolaSellerController extends Controller
         if ($validator->fails()) {
             return redirect('/kelola_seller')
                 ->withErrors($validator)
-                ->withInput();
+                ->withInput($request->except('password'));
         }
 
         DB::transaction(function () use ($request) {
@@ -109,7 +109,7 @@ class KelolaSellerController extends Controller
         if ($validator->fails()) {
             return redirect('/kelola_seller')
                 ->withErrors($validator)
-                ->withInput();
+                ->withInput($request->except('password'));
         }
 
         $toko = Toko::findOrFail($id_toko);
@@ -203,7 +203,7 @@ class KelolaSellerController extends Controller
             'status' => 'nonaktif',
         ]);
 
-        $toko->user->update([
+        $toko->user?->update([
             'is_banned' => true,
             'banned_reason' => $request->banned_reason,
         ]);
@@ -221,7 +221,7 @@ class KelolaSellerController extends Controller
             'status' => 'aktif',
         ]);
 
-        $toko->user->update([
+        $toko->user?->update([
             'is_banned' => false,
             'banned_reason' => null,
         ]);

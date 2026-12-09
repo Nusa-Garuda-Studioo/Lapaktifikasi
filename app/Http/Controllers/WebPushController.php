@@ -2,27 +2,75 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\PushSubscription;
-use Minishlink\WebPush\WebPush;
-use Minishlink\WebPush\Subscription;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Minishlink\WebPush\Subscription;
+use Minishlink\WebPush\WebPush;
 
 class WebPushController extends Controller
 {
     /**
-     * Pastikan konfigurasi OpenSSL berjalan mulus di environment Windows/Laragon.
+     * Daftar suffix domain resmi penyedia Web Push (anti-SSRF).
      */
-    private function bootstrapOpenSSL()
+    private const ALLOWED_PUSH_HOST_SUFFIXES = [
+        'fcm.googleapis.com',
+        'android.googleapis.com',
+        'updates.push.services.mozilla.com',
+        'push.services.mozilla.com',
+        'web.push.apple.com',
+        'push.apple.com',
+        'notify.windows.com',
+        'wns.windows.com',
+        'push.samsungosp.com',
+    ];
+
+    public static function isTrustedPushEndpoint(string $endpoint): bool
     {
+        $parsed = parse_url($endpoint);
+        if (!is_array($parsed)) {
+            return false;
+        }
+
+        if (strtolower((string) ($parsed['scheme'] ?? '')) !== 'https') {
+            return false;
+        }
+
+        $host = strtolower((string) ($parsed['host'] ?? ''));
+        if ($host === '' || filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return false;
+        }
+
+        foreach (self::ALLOWED_PUSH_HOST_SUFFIXES as $suffix) {
+            if ($host === $suffix || str_ends_with($host, '.' . $suffix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isAllowedPushEndpoint(string $endpoint): bool
+    {
+        return self::isTrustedPushEndpoint($endpoint);
+    }
+
+    /**
+     * Pastikan konfigurasi OpenSSL tersedia di environment lokal Windows jika diperlukan.
+     */
+    private function bootstrapOpenSSL(): void
+    {
+        if (getenv('OPENSSL_CONF')) {
+            return;
+        }
         $possibleCnf = [
             'C:/laragon/bin/php/php-8.3.23-Win32-vs16-x64/extras/ssl/openssl.cnf',
             'C:/laragon/etc/ssl/openssl.cnf',
             'C:/laragon/bin/apache/httpd-2.4.54-win64-VS16/conf/openssl.cnf',
         ];
         foreach ($possibleCnf as $cnf) {
-            if (file_exists($cnf) && !getenv('OPENSSL_CONF')) {
+            if (file_exists($cnf)) {
                 putenv("OPENSSL_CONF=$cnf");
                 $_ENV['OPENSSL_CONF'] = $cnf;
                 break;
@@ -30,23 +78,9 @@ class WebPushController extends Controller
         }
     }
 
-    /**
-     * Dapatkan instance WebPush yang terautentikasi dengan kunci VAPID.
-     */
     private function getWebPushInstance(): WebPush
     {
         $this->bootstrapOpenSSL();
-
-        if (!class_exists('Minishlink\WebPush\WebPush')) {
-            $packageAutoload = app_path('Packages/WebPush/autoload.php');
-            if (file_exists($packageAutoload)) {
-                require_once $packageAutoload;
-            }
-            $autoload = base_path('vendor/autoload.php');
-            if (file_exists($autoload)) {
-                require_once $autoload;
-            }
-        }
 
         $auth = [
             'VAPID' => [
@@ -59,9 +93,6 @@ class WebPushController extends Controller
         return new WebPush($auth);
     }
 
-    /**
-     * Endpoint untuk mengambil Public VAPID Key ke frontend.
-     */
     public function getPublicKey()
     {
         return response()->json([
@@ -70,51 +101,54 @@ class WebPushController extends Controller
         ]);
     }
 
-    /**
-     * Daftarkan atau perbarui langganan Push perangkat browser.
-     */
     public function subscribe(Request $request)
     {
         $validated = $request->validate([
-            'endpoint' => 'required|url:https',
-            'keys.p256dh' => 'required|string',
-            'keys.auth' => 'required|string',
-            'contentEncoding' => 'nullable|string',
+            'endpoint' => 'required|url:https|max:1000',
+            'keys.p256dh' => 'required|string|max:255',
+            'keys.auth' => 'required|string|max:255',
+            'contentEncoding' => 'nullable|string|in:aes128gcm,aesgcm',
         ]);
 
         $endpoint = $validated['endpoint'];
+        if (!$this->isAllowedPushEndpoint($endpoint)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Endpoint layanan push tidak valid atau tidak didukung.',
+            ], 422);
+        }
+
         $endpointHash = hash('sha256', $endpoint);
 
         $subscription = PushSubscription::updateOrCreate(
             ['endpoint_hash' => $endpointHash],
             [
-                'user_id' => Auth::check() ? Auth::id() : null,
+                'user_id' => Auth::id(),
                 'endpoint' => $endpoint,
                 'public_key' => $validated['keys']['p256dh'],
                 'auth_token' => $validated['keys']['auth'],
                 'content_encoding' => $validated['contentEncoding'] ?? 'aes128gcm',
-                'user_agent' => $request->userAgent(),
+                'user_agent' => substr((string) $request->userAgent(), 0, 500),
             ]
         );
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Berhasil mendaftarkan langganan Push Notification.',
+            'message' => 'Berhasil mendaftarkan langganan notifikasi perangkat.',
             'id' => $subscription->id,
         ]);
     }
 
-    /**
-     * Batalkan langganan notifikasi untuk endpoint tertentu.
-     */
     public function unsubscribe(Request $request)
     {
         $validated = $request->validate([
-            'endpoint' => 'required|string',
+            'endpoint' => 'required|string|max:1000',
         ]);
 
         $endpointHash = hash('sha256', $validated['endpoint']);
-        PushSubscription::where('endpoint_hash', $endpointHash)->delete();
+        PushSubscription::where('endpoint_hash', $endpointHash)
+            ->where('user_id', Auth::id())
+            ->delete();
 
         return response()->json([
             'status' => 'success',
@@ -122,28 +156,35 @@ class WebPushController extends Controller
         ]);
     }
 
-    /**
-     * Kirim notifikasi uji coba langsung ke perangkat yang meminta.
-     */
     public function sendTestNotification(Request $request)
     {
-        $endpoint = $request->input('endpoint');
+        $userId = Auth::id();
+        $endpoint = trim((string) $request->input('endpoint', ''));
         $subscription = null;
 
-        if ($endpoint) {
+        if ($endpoint !== '') {
             $endpointHash = hash('sha256', $endpoint);
-            $subscription = PushSubscription::where('endpoint_hash', $endpointHash)->first();
+            $subscription = PushSubscription::where('endpoint_hash', $endpointHash)
+                ->where('user_id', $userId)
+                ->first();
         }
 
-        if (!$subscription && Auth::check()) {
-            $subscription = PushSubscription::where('user_id', Auth::id())->latest()->first();
+        if (!$subscription) {
+            $subscription = PushSubscription::where('user_id', $userId)->latest()->first();
         }
 
         if (!$subscription) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Tidak ditemukan perangkat aktif yang terdaftar untuk dikirimkan notifikasi. Silakan aktifkan notifikasi terlebih dahulu.',
+                'message' => 'Belum ada perangkat aktif terdaftar untuk akun Anda. Silakan aktifkan notifikasi terlebih dahulu.',
             ], 404);
+        }
+
+        if (!$this->isAllowedPushEndpoint($subscription->endpoint)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Endpoint perangkat tidak valid.',
+            ], 422);
         }
 
         try {
@@ -157,11 +198,11 @@ class WebPushController extends Controller
             ]);
 
             $payload = json_encode([
-                'title' => '⚡ Notifikasi Lapaktifikasi Aktif!',
-                'body' => 'Web Push berhasil terhubung. Anda akan menerima update pesanan & promo langsung di HP.',
+                'title' => 'Notifikasi Lapaktifikasi Aktif',
+                'body' => 'Web Push berhasil terhubung. Anda akan menerima update status pesanan langsung di perangkat ini.',
                 'icon' => asset('assets/img/pwa/icon-192x192.png'),
                 'badge' => asset('assets/img/pwa/icon-96x96.png'),
-                'url' => url('/premium/katalog'),
+                'url' => url('/katalog'),
                 'timestamp' => time(),
             ]);
 
@@ -170,29 +211,32 @@ class WebPushController extends Controller
             if ($report->isSuccess()) {
                 return response()->json([
                     'status' => 'success',
-                    'message' => 'Push notification berhasil dikirim ke perangkat Anda!',
+                    'message' => 'Notifikasi uji coba berhasil dikirim ke perangkat Anda.',
                 ]);
-            } else {
-                if ($report->isSubscriptionExpired() && $subscription->exists) {
-                    $subscription->delete();
-                }
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'Gagal mengirim push: ' . $report->getReason(),
-                ], 400);
             }
+
+            if ($report->isSubscriptionExpired() && $subscription->exists) {
+                $subscription->delete();
+            }
+
+            Log::warning('WebPush test failed', [
+                'user_id' => $userId,
+                'reason' => $report->getReason(),
+            ]);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal mengirim notifikasi ke perangkat. Coba aktifkan ulang notifikasi di browser Anda.',
+            ], 400);
         } catch (\Throwable $e) {
             Log::error('WebPush Test Error: ' . $e->getMessage());
             return response()->json([
                 'status' => 'error',
-                'message' => 'Terjadi kesalahan internal: ' . $e->getMessage(),
+                'message' => 'Terjadi kendala internal saat mengirim notifikasi uji coba.',
             ], 500);
         }
     }
 
-    /**
-     * Broadcast Push Notification dari Admin ke seluruh pengguna atau segmen tertentu.
-     */
     public function broadcast(Request $request)
     {
         $validated = $request->validate([
@@ -206,14 +250,12 @@ class WebPushController extends Controller
         $target = $validated['target'] ?? 'all';
 
         if ($target === 'customer') {
-            // Target customer mencakup user dengan role_id = 2 serta pengunjung umum (guest / belum login)
             $query->where(function ($q) {
                 $q->whereHas('user', function ($subQ) {
                     $subQ->where('role_id', 2);
                 })->orWhereNull('user_id');
             });
         } elseif ($target === 'seller') {
-            // Target khusus mitra seller (role_id = 3)
             $query->whereHas('user', function ($q) {
                 $q->where('role_id', 3);
             });
@@ -235,7 +277,7 @@ class WebPushController extends Controller
                 'body' => $validated['body'],
                 'icon' => asset('assets/img/pwa/icon-192x192.png'),
                 'badge' => asset('assets/img/pwa/icon-96x96.png'),
-                'url' => !empty($validated['url']) ? $validated['url'] : url('/premium/katalog'),
+                'url' => !empty($validated['url']) ? $validated['url'] : url('/katalog'),
                 'timestamp' => time(),
             ]);
 
@@ -243,6 +285,10 @@ class WebPushController extends Controller
             $failedCount = 0;
 
             foreach ($subscriptions as $subRecord) {
+                if (!$this->isAllowedPushEndpoint((string) $subRecord->endpoint)) {
+                    $failedCount++;
+                    continue;
+                }
                 try {
                     $sub = Subscription::create([
                         'endpoint' => $subRecord->endpoint,
@@ -263,7 +309,8 @@ class WebPushController extends Controller
                     } else {
                         $failedCount++;
                         if ($report->isSubscriptionExpired()) {
-                            PushSubscription::where('endpoint', $report->getRequest()->getUri()->__toString())->delete();
+                            $expiredHash = hash('sha256', (string) $report->getRequest()->getUri());
+                            PushSubscription::where('endpoint_hash', $expiredHash)->delete();
                         }
                     }
                 }
@@ -282,14 +329,11 @@ class WebPushController extends Controller
             Log::error('WebPush Broadcast Error: ' . $e->getMessage());
             return response()->json([
                 'status' => 'error',
-                'message' => 'Gagal menyiarkan notifikasi: ' . $e->getMessage(),
+                'message' => 'Gagal menyiarkan notifikasi. Periksa konfigurasi VAPID server.',
             ], 500);
         }
     }
 
-    /**
-     * Hapus perangkat terdaftar dari admin panel.
-     */
     public function deleteSubscription($id)
     {
         $subscription = PushSubscription::findOrFail($id);
@@ -301,12 +345,16 @@ class WebPushController extends Controller
         ]);
     }
 
-    /**
-     * Kirim uji notifikasi langsung ke perangkat spesifik berdasarkan ID.
-     */
     public function sendTestToDevice($id)
     {
         $subscription = PushSubscription::findOrFail($id);
+
+        if (!$this->isAllowedPushEndpoint((string) $subscription->endpoint)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Endpoint perangkat tidak valid.',
+            ], 422);
+        }
 
         try {
             $webPush = $this->getWebPushInstance();
@@ -319,11 +367,11 @@ class WebPushController extends Controller
             ]);
 
             $payload = json_encode([
-                'title' => '⚡ Uji Notifikasi Admin Lapaktifikasi',
-                'body' => 'Uji notifikasi ke perangkat ' . $subscription->device_name . ' berhasil diterima!',
+                'title' => 'Uji Notifikasi Admin Lapaktifikasi',
+                'body' => 'Uji notifikasi ke perangkat ' . $subscription->device_name . ' berhasil diterima.',
                 'icon' => asset('assets/img/pwa/icon-192x192.png'),
                 'badge' => asset('assets/img/pwa/icon-96x96.png'),
-                'url' => url('/premium/katalog'),
+                'url' => url('/katalog'),
                 'timestamp' => time(),
             ]);
 
@@ -332,24 +380,24 @@ class WebPushController extends Controller
             if ($report->isSuccess()) {
                 return response()->json([
                     'status' => 'success',
-                    'message' => 'Notifikasi uji coba berhasil dikirim ke perangkat ' . $subscription->device_name . '!',
+                    'message' => 'Notifikasi uji coba berhasil dikirim ke perangkat ' . $subscription->device_name . '.',
                 ]);
-            } else {
-                if ($report->isSubscriptionExpired()) {
-                    $subscription->delete();
-                }
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'Gagal mengirim push ke perangkat: ' . $report->getReason(),
-                ], 400);
             }
+
+            if ($report->isSubscriptionExpired()) {
+                $subscription->delete();
+            }
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal mengirim push ke perangkat (langganan mungkin sudah kedaluwarsa).',
+            ], 400);
         } catch (\Throwable $e) {
             Log::error('WebPush Test Device Error: ' . $e->getMessage());
             return response()->json([
                 'status' => 'error',
-                'message' => 'Terjadi kesalahan: ' . $e->getMessage(),
+                'message' => 'Terjadi kendala internal saat mengirim notifikasi ke perangkat.',
             ], 500);
         }
     }
 }
-

@@ -16,7 +16,7 @@ class OnlyCustomer
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (Auth::user()->role_id != 2) {
+        if (!Auth::check() || Auth::user()->role_id != 2) {
             abort(403, 'Forbidden access.');
         }
 

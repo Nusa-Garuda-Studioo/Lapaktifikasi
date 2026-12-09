@@ -130,7 +130,7 @@
                 <div class="info-value">
                     <strong>{{ $pembelian->varianLayanan->tipeLayanan->produk->toko->nama_toko }}</strong><br>
                     No. Telp Toko: {{ $pembelian->varianLayanan->tipeLayanan->produk->toko->no_telp }}<br>
-                    Telegram: @{{ $pembelian->varianLayanan->tipeLayanan->produk->toko->akun_telegram }}
+                    Telegram: {{ $pembelian->varianLayanan->tipeLayanan->produk->toko->akun_telegram ? '@' . ltrim($pembelian->varianLayanan->tipeLayanan->produk->toko->akun_telegram, '@') : '-' }}
                 </div>
             </td>
             <td style="text-align: right;">
@@ -138,7 +138,7 @@
                 <div class="info-value">
                     Order ID: <strong>{{ $pembelian->order_id }}</strong><br>
                     Tanggal Transaksi: {{ $pembelian->created_at->format('d F Y H:i') }} WIB<br>
-                    Metode Pembayaran: {{ strtoupper($pembelian->pembayaran->first()->metode_pembayaran ?? 'Midtrans') }}<br>
+                    Metode Pembayaran: {{ strtoupper($pembelian->pembayaran->first()?->metode_pembayaran ?? $pembelian->payment_gateway ?? '-') }}<br>
                     Tanggal Bayar: {{ $pembelian->pembayaran->first() && $pembelian->pembayaran->first()->tanggal_bayar ? $pembelian->pembayaran->first()->tanggal_bayar->format('d F Y H:i') . ' WIB' : '-' }}
                 </div>
                 <div class="status-stamp">LUNAS / PAID</div>
@@ -173,12 +173,18 @@
                         Tipe: {{ $pembelian->varianLayanan->tipeLayanan->nama_tipe }} - Varian: {{ $pembelian->varianLayanan->nama_varian }}
                     </span>
                 </td>
-                <td style="text-align: center;">{{ $pembelian->varianLayanan->durasi_hari }} Hari</td>
-                <td style="text-align: right;">Rp {{ number_format($pembelian->harga_saat_beli, 0, ',', '.') }}</td>
+                <td style="text-align: center;">{{ $pembelian->varianLayanan->durasi_hari ? $pembelian->varianLayanan->durasi_hari . ' Hari' : 'Akses Digital' }}</td>
+                <td style="text-align: right;">Rp {{ number_format((float) $pembelian->harga_saat_beli + (float) ($pembelian->nominal_diskon ?? 0), 0, ',', '.') }}</td>
             </tr>
+            @if((float) ($pembelian->nominal_diskon ?? 0) > 0)
+            <tr>
+                <td colspan="2" style="text-align: right; color: #15803D;">Diskon Voucher</td>
+                <td style="text-align: right; color: #15803D;">- Rp {{ number_format((float) $pembelian->nominal_diskon, 0, ',', '.') }}</td>
+            </tr>
+            @endif
             <tr class="total-row">
                 <td colspan="2" style="text-align: right; font-weight: bold;">TOTAL BAYAR</td>
-                <td style="text-align: right; font-weight: bold;">Rp {{ number_format($pembelian->harga_saat_beli, 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">Rp {{ number_format((float) $pembelian->harga_saat_beli, 0, ',', '.') }}</td>
             </tr>
         </tbody>
     </table>

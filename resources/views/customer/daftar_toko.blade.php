@@ -101,7 +101,7 @@
                 @endif
             </div>
 
-            <a href="{{ url('toko/' . $shop->slug . '/produk') }}" class="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#5417D7] hover:bg-[#4312AD] text-white font-bold text-sm inline-flex items-center justify-center gap-2 no-underline transition-colors mt-auto">
+            <a href="{{ url('toko/' . ($shop->slug ?: $shop->id_toko) . '/produk') }}" class="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#5417D7] hover:bg-[#4312AD] text-white font-bold text-sm inline-flex items-center justify-center gap-2 no-underline transition-colors mt-auto">
                 <i class="bi bi-bag" aria-hidden="true"></i> Kunjungi Toko
             </a>
         </div>

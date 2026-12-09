@@ -108,7 +108,7 @@ class SellerTokoController extends Controller
         $allBadges = \App\Models\SellerBadge::all();
 
         $rating = (float) ($toko->rating_rata_rata ?? 0);
-        $lamaBergabungHari = $toko->created_at ? (int) now()->diffInDays($toko->created_at) : 0;
+        $lamaBergabungHari = $toko->created_at ? max(0, (int) $toko->created_at->diffInDays(now())) : 0;
         $volumeTransaksi = \App\Models\Pembelian::whereHas('varianLayanan.tipeLayanan.produk', function ($q) use ($toko) {
             $q->where('id_toko', $toko->id_toko);
         })->where('status', \App\Enums\PembelianStatus::SUCCESS)->count();

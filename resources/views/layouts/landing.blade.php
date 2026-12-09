@@ -10,6 +10,7 @@
 
     <!-- SEO & Metadata -->
     @include('partials.seo')
+    @include('partials.pwa_head')
 
     <!-- Favicon -->
     <link rel="icon" type="image/png"

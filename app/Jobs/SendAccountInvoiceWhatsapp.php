@@ -95,10 +95,18 @@ class SendAccountInvoiceWhatsapp implements ShouldQueue
         $response = $fonnte->sendText($nomorTelepon, $message);
         $isSuccess = ($response['status'] ?? false) === true;
 
-        $pembayaran->update([
-            'wa_sent_at' => $isSuccess ? now() : null,
+        $updatePayload = [
             'wa_response' => json_encode($response),
-        ]);
+        ];
+        if ($isSuccess) {
+            $updatePayload['wa_sent_at'] = now();
+        }
+        $pembayaran->update($updatePayload);
+
+        // Lempar exception jika gagal pada queue async agar mekanisme retry ($tries = 3) berjalan
+        if (!$isSuccess && config('queue.default') !== 'sync') {
+            throw new \RuntimeException('Fonnte WA delivery failed for pembelian #' . $this->idPembelian);
+        }
     }
 
     private function buildMessage(Pembelian $pembelian, string $password, bool $isDigital): string

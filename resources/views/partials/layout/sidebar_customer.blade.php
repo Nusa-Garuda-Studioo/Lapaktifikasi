@@ -33,6 +33,12 @@
                             <span>Daftar Toko</span>
                         </a>
                     </li>
+                    <li class="sidebar-menu-item @if(request()->routeIs('event.*')) active @endif">
+                        <a href="{{ route('event.index') }}">
+                            <i class="bi bi-lightning-charge text-base" aria-hidden="true"></i>
+                            <span>Event &amp; Promo</span>
+                        </a>
+                    </li>
                     <li class="sidebar-menu-item @if(request()->routeIs('news.*')) active @endif">
                         <a href="{{ route('news.index') }}">
                             <i class="bi bi-newspaper text-base" aria-hidden="true"></i>

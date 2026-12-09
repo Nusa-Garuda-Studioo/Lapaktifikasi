@@ -28,6 +28,7 @@ class User extends Authenticatable
         'password',
         'profile_picture',
         'role_id',
+        'must_change_password',
         'is_banned',
         'banned_reason',
         'telegram_chat_id',

@@ -118,12 +118,15 @@ class SellerController extends ApiController
         if ($request->hasFile('logo')) {
             $file = $request->file('logo');
             $filename = time() . '_' . $toko->id_toko . '.' . $file->getClientOriginalExtension();
-            $targetDir = public_path('assets/img/toko');
+            $targetDir = public_path('assets/img/logo_toko');
             if (!file_exists($targetDir)) @mkdir($targetDir, 0755, true);
             $file->move($targetDir, $filename);
             
-            if ($toko->logo_toko && file_exists(public_path('assets/img/toko/' . $toko->logo_toko))) {
-                @unlink(public_path('assets/img/toko/' . $toko->logo_toko));
+            if ($toko->logo_toko) {
+                $oldLogoNew = public_path('assets/img/logo_toko/' . $toko->logo_toko);
+                $oldLogoLegacy = public_path('assets/img/toko/' . $toko->logo_toko);
+                if (file_exists($oldLogoNew)) @unlink($oldLogoNew);
+                if (file_exists($oldLogoLegacy)) @unlink($oldLogoLegacy);
             }
             
             $toko->logo_toko = $filename;

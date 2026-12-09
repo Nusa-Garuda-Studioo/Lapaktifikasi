@@ -45,10 +45,19 @@ class CustomerPremiumController extends ApiController
         $vouchers = Voucher::with('toko')
             ->where('is_active', true)
             ->where(function ($q) {
-                $q->whereNull('berlaku_sampai')->orWhere('berlaku_sampai', '>=', now());
+                $q->whereNull('berlaku_dari')->orWhere('berlaku_dari', '<=', now());
+            })
+            ->where(function ($q) {
+                $q->whereNull('berlaku_sampai')->orWhere('berlaku_sampai', '>=', now()->startOfDay());
             })
             ->where(function ($q) {
                 $q->whereNull('kuota_total')->orWhereColumn('kuota_terpakai', '<', 'kuota_total');
+            })
+            ->where(function ($q) {
+                $q->where('scope', 'global')
+                    ->orWhereHas('toko', function ($tq) {
+                        $tq->where('status', 'aktif')->where('is_banned', false);
+                    });
             })
             ->orderBy('created_at', 'desc')
             ->get();
@@ -115,7 +124,7 @@ class CustomerPremiumController extends ApiController
 
         $now = now();
         if ($voucher->berlaku_dari && $now->lt($voucher->berlaku_dari)) return $this->sendError('Voucher belum berlaku.', [], 400);
-        if ($voucher->berlaku_sampai && $now->gt($voucher->berlaku_sampai)) return $this->sendError('Voucher telah kedaluwarsa.', [], 400);
+        if ($voucher->berlaku_sampai && $now->gt(\Illuminate\Support\Carbon::parse($voucher->berlaku_sampai)->endOfDay())) return $this->sendError('Voucher telah kedaluwarsa.', [], 400);
         if ($voucher->kuota_total !== null && $voucher->kuota_terpakai >= $voucher->kuota_total) return $this->sendError('Kuota voucher telah habis.', [], 400);
 
         $alreadyClaimed = VoucherKlaim::where('id_voucher', $id_voucher)->where('id_customer', $customer->id)->exists();
@@ -149,6 +158,12 @@ class CustomerPremiumController extends ApiController
 
         foreach ($pendingPurchases as $pPending) {
             $isExpiredByTime = $pPending->reserved_until && $pPending->reserved_until < now();
+            if (empty($pPending->gateway_reference)) {
+                if ($isExpiredByTime) {
+                    $this->paymentProcessor->markAsFailed($pPending, 'expire', $pPending->payment_gateway ?? 'system');
+                }
+                continue;
+            }
             try {
                 $gatewayName = $pPending->payment_gateway ?? 'midtrans';
                 $gateway = PaymentGatewayFactory::make($gatewayName);
@@ -161,8 +176,10 @@ class CustomerPremiumController extends ApiController
                         'gross_amount' => $statusData['gross_amount'] ?? $pPending->harga_saat_beli,
                         'transaction_id' => $statusData['transaction_id'] ?? null,
                     ]);
-                } elseif (in_array($statusData['status'], [PembelianStatus::FAILED, PembelianStatus::EXPIRED]) || $isExpiredByTime) {
-                    $this->paymentProcessor->markAsFailed($pPending, $statusData['status']->value ?? 'expire', $gatewayName);
+                } elseif (in_array($statusData['status'], [PembelianStatus::FAILED, PembelianStatus::EXPIRED], true)) {
+                    $this->paymentProcessor->markAsFailed($pPending, $statusData['status']->value, $gatewayName);
+                } elseif ($isExpiredByTime) {
+                    $this->paymentProcessor->markAsFailed($pPending, 'expire', $gatewayName);
                 }
             } catch (\Exception $e) {
                 if ($isExpiredByTime) {
@@ -208,7 +225,7 @@ class CustomerPremiumController extends ApiController
         if (!$pembelian) return $this->sendError('Pesanan tidak ditemukan', [], 404);
 
         $customer = CustomerModel::where('user_id', $request->user()->id)->first();
-        if ($pembelian->id_customer != $customer->id) return $this->sendError('Unauthorized', [], 403);
+        if (!$customer || $pembelian->id_customer != $customer->id) return $this->sendError('Unauthorized', [], 403);
 
         if ($pembelian->status !== PembelianStatus::SUCCESS) {
             return $this->sendError('Pembayaran belum diselesaikan atau transaksi expired.', [], 403);
@@ -238,7 +255,7 @@ class CustomerPremiumController extends ApiController
         if (!$pembelian) return $this->sendError('Pesanan tidak ditemukan', [], 404);
 
         $customer = CustomerModel::where('user_id', $request->user()->id)->first();
-        if ($pembelian->id_customer != $customer->id) return $this->sendError('Unauthorized', [], 403);
+        if (!$customer || $pembelian->id_customer != $customer->id) return $this->sendError('Unauthorized', [], 403);
 
         if ($pembelian->status !== PembelianStatus::SUCCESS) {
             return $this->sendError('Pembayaran belum diselesaikan atau transaksi expired.', [], 403);
@@ -283,7 +300,7 @@ class CustomerPremiumController extends ApiController
         if (!$pembelian) return $this->sendError('Pesanan tidak ditemukan', [], 404);
 
         $customer = CustomerModel::where('user_id', $request->user()->id)->first();
-        if ($pembelian->id_customer != $customer->id) return $this->sendError('Unauthorized', [], 403);
+        if (!$customer || $pembelian->id_customer != $customer->id) return $this->sendError('Unauthorized', [], 403);
 
         if ($pembelian->status !== PembelianStatus::SUCCESS) {
             return $this->sendError('Invoice hanya tersedia untuk transaksi yang sudah sukses.', [], 400);
@@ -303,7 +320,7 @@ class CustomerPremiumController extends ApiController
         if (!$pembelian) return $this->sendError('Pesanan tidak ditemukan', [], 404);
 
         $customer = CustomerModel::where('user_id', $request->user()->id)->first();
-        if ($pembelian->id_customer != $customer->id) return $this->sendError('Unauthorized', [], 403);
+        if (!$customer || $pembelian->id_customer != $customer->id) return $this->sendError('Unauthorized', [], 403);
 
         if ($pembelian->status !== PembelianStatus::SUCCESS) {
             return $this->sendError('Review hanya dapat diberikan untuk transaksi yang sukses.', [], 400);
@@ -353,6 +370,7 @@ class CustomerPremiumController extends ApiController
     public function storeLaporan(Request $request)
     {
         $validator = Validator::make($request->all(), [
+            'order_id' => 'required|string|max:50',
             'judul' => 'required|string|max:255',
             'deskripsi' => 'required|string',
             'gambar' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048'
@@ -363,22 +381,27 @@ class CustomerPremiumController extends ApiController
         $gambarPath = null;
         if ($request->hasFile('gambar')) {
             $file = $request->file('gambar');
-            $filename = time() . '_' . $file->getClientOriginalName();
+            $filename = time() . '_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
             $targetDir = public_path('assets/img/laporan');
             if (!file_exists($targetDir)) @mkdir($targetDir, 0755, true);
             $file->move($targetDir, $filename);
             $gambarPath = $filename;
         }
 
-        $laporan = Laporan::create([
-            'user_id' => $request->user()->id,
-            'judul' => $request->judul,
-            'deskripsi' => $request->deskripsi,
-            'gambar' => $gambarPath,
-            'status' => 'pending'
-        ]);
-
-        app(\App\Services\Telegram\NotificationRouter::class)->notifyTicketCreated($laporan);
+        try {
+            $laporan = app(\App\Services\Laporan\LaporanService::class)->createTicket($request->user(), [
+                'order_id' => $request->order_id,
+                'judul' => $request->judul,
+                'deskripsi' => $request->deskripsi,
+                'gambar' => $gambarPath,
+                'sumber' => 'web',
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            if ($gambarPath) {
+                @unlink(public_path('assets/img/laporan/' . $gambarPath));
+            }
+            return $this->sendError('Validasi gagal', $e->errors(), 422);
+        }
 
         return $this->sendResponse($laporan, 'Laporan berhasil dibuat', 201);
     }

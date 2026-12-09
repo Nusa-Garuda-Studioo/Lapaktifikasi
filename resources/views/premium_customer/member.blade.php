@@ -47,7 +47,7 @@
                     <i class="bi bi-award-fill" aria-hidden="true"></i>
                     Level {{ $tierCurrent?->nama_tier ?? 'Bronze' }}
                 </span>
-                <h1 class="tier-title-name">{{ $customer->nama_customer ?? 'Pelanggan Setia' }}</h1>
+                <h1 class="tier-title-name">{{ $customer->user?->name ?? 'Pelanggan Setia' }}</h1>
                 <div class="member-meta-chips">
                     @if($customer->kode_referral)
                     <span class="referral-chip">

@@ -24,7 +24,7 @@
 
             Toast.fire({
                 icon: "success",
-                title: "{{ $success }}"
+                title: @json($success)
             });
         </script>
     @endif

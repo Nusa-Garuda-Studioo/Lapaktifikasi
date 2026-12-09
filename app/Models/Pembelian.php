@@ -23,6 +23,9 @@ class Pembelian extends Model
         'id_stok',
         'harga_saat_beli',
         'id_voucher_dipakai',
+        'id_event_item',
+        'harga_normal_sebelum_promo',
+        'potongan_event',
         'nominal_diskon',
         'payment_gateway',
         'gateway_reference',
@@ -55,6 +58,11 @@ class Pembelian extends Model
     public function voucher()
     {
         return $this->belongsTo(Voucher::class, 'id_voucher_dipakai', 'id_voucher');
+    }
+
+    public function eventItem()
+    {
+        return $this->belongsTo(EventItem::class, 'id_event_item', 'id_event_item');
     }
 
     public function varianLayanan()

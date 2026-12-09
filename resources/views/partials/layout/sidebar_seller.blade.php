@@ -116,6 +116,12 @@
                             <span>Voucher Toko</span>
                         </a>
                     </li>
+                    <li class="sidebar-menu-item @if(Request::segment(1) == 'seller' && Request::segment(2) == 'event') active @endif">
+                        <a href="{{ route('seller.event.index') }}">
+                            <i class="bi bi-lightning-charge text-base" aria-hidden="true"></i>
+                            <span>Ikut Event Promo</span>
+                        </a>
+                    </li>
                     <li class="sidebar-menu-item @if(Request::path() == 'ganti_password') active @endif">
                         <a href="{{ url('ganti_password') }}">
                             <i class="bi bi-key text-base" aria-hidden="true"></i>

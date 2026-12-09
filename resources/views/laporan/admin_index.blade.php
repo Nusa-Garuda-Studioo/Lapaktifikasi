@@ -88,7 +88,17 @@
                                     </form>
                                 </td>
                                 <td>
-                                    <button class="btn btn-sm btn-info" onclick="viewAdminDetailLaporan({{ json_encode($item) }}, '{{ $item->user->name ?? '-' }}', '{{ $item->user->email }}', '{{ $item->user->customer->first()?->nomor_telepon }}')">Detail</button>
+                                    @php
+                                        $customerPhone = $item->user?->customer instanceof \Illuminate\Support\Collection
+                                            ? $item->user->customer->first()?->nomor_telepon
+                                            : $item->user?->customer?->nomor_telepon;
+                                    @endphp
+                                    <button type="button" class="btn btn-sm btn-info"
+                                        data-laporan="{{ json_encode($item) }}"
+                                        data-user-name="{{ $item->user->name ?? '-' }}"
+                                        data-user-email="{{ $item->user->email ?? '-' }}"
+                                        data-user-phone="{{ $customerPhone ?? '' }}"
+                                        onclick="viewAdminDetailLaporanFromEl(this)">Detail</button>
                                     <a href="{{ route('laporan.show', $item->id) }}" class="btn btn-sm btn-primary ml-1" title="Buka Thread Percakapan">
                                         <i class="bi bi-chat-dots-fill"></i> Thread
                                         @if($item->pesan && $item->pesan->count() > 0)
@@ -150,11 +160,40 @@
 </div>
 
 <script>
+    function viewAdminDetailLaporanFromEl(btn) {
+        try {
+            const laporan = JSON.parse(btn.getAttribute('data-laporan') || '{}');
+            viewAdminDetailLaporan(
+                laporan,
+                btn.getAttribute('data-user-name') || '-',
+                btn.getAttribute('data-user-email') || '-',
+                btn.getAttribute('data-user-phone') || ''
+            );
+        } catch (e) {
+            // ignore malformed JSON
+        }
+    }
+
     function viewAdminDetailLaporan(laporan, userName, userEmail, userPhone) {
-        const phoneDisplay = userPhone ? `<br><a href="https://wa.me/${userPhone.replace(/[^0-9]/g, '')}" target="_blank" class="text-success font-weight-bold"><i class="bi bi-whatsapp mr-1"></i>${userPhone}</a>` : '';
-        document.getElementById('admin-modal-user').innerHTML = `<strong>${userName}</strong> (${userEmail})${phoneDisplay}`;
-        document.getElementById('admin-modal-judul').innerText = laporan.judul;
-        document.getElementById('admin-modal-deskripsi').innerText = laporan.deskripsi;
+        const userEl = document.getElementById('admin-modal-user');
+        userEl.textContent = '';
+        const strongName = document.createElement('strong');
+        strongName.textContent = userName || '-';
+        userEl.appendChild(strongName);
+        userEl.appendChild(document.createTextNode(' (' + (userEmail || '-') + ')'));
+        if (userPhone) {
+            const digits = String(userPhone).replace(/[^0-9]/g, '');
+            userEl.appendChild(document.createElement('br'));
+            const link = document.createElement('a');
+            link.href = 'https://wa.me/' + digits;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.className = 'text-success font-weight-bold';
+            link.textContent = 'WhatsApp: ' + userPhone;
+            userEl.appendChild(link);
+        }
+        document.getElementById('admin-modal-judul').innerText = laporan.judul || '-';
+        document.getElementById('admin-modal-deskripsi').innerText = laporan.deskripsi || '-';
 
         const gambarGroup = document.getElementById('admin-modal-gambar-group');
         if (laporan.gambar) {
