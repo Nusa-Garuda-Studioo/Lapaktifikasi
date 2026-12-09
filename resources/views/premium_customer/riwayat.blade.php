@@ -33,33 +33,32 @@
         <div class="row">
             <div class="col-12">
                 <div class="mono-card">
-                    <div class="d-flex justify-content-between align-items-center flex-wrap mb-4 pb-2 border-bottom" style="gap: 15px;">
-                        <h4 class="form-title mb-0" style="border-bottom: none; padding-bottom: 0;">Riwayat Pembelian Akun Premium Anda</h4>
-                        
-                        <!-- Date Filter Form -->
-                        <form action="{{ route('premium.riwayat') }}" method="GET" class="form-inline w-100 w-sm-auto justify-content-start justify-content-sm-end" style="gap: 8px;">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4 pb-3 border-b border-gray-200">
+                        <h2 class="form-title mb-0">Riwayat Transaksi Anda</h2>
+
+                        <!-- Responsive Date Filter Form -->
+                        <form action="{{ route('premium.riwayat') }}" method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:flex items-center gap-2 w-full lg:w-auto">
                             @if(request('status'))
                                 <input type="hidden" name="status" value="{{ request('status') }}">
                             @endif
-                            <div class="form-group mb-2 mr-2">
-                                <label for="start_date" class="sr-only">Dari</label>
-                                <input type="date" class="form-control form-control-sm border-dark text-dark" id="start_date" name="start_date" value="{{ request('start_date') }}" style="border-radius: 6px; font-size: 0.85rem; height: 38px;">
+                            <div>
+                                <label for="start_date" class="sr-only">Tanggal mulai</label>
+                                <input type="date" class="form-control min-h-[44px] rounded-xl border-gray-300 text-[#111827]" id="start_date" name="start_date" value="{{ request('start_date') }}">
                             </div>
-                            <div class="form-group mb-2 mr-2">
-                                <span class="text-muted px-1" style="font-size: 0.85rem;">s/d</span>
+                            <div>
+                                <label for="end_date" class="sr-only">Tanggal selesai</label>
+                                <input type="date" class="form-control min-h-[44px] rounded-xl border-gray-300 text-[#111827]" id="end_date" name="end_date" value="{{ request('end_date') }}">
                             </div>
-                            <div class="form-group mb-2 mr-2">
-                                <label for="end_date" class="sr-only">Sampai</label>
-                                <input type="date" class="form-control form-control-sm border-dark text-dark" id="end_date" name="end_date" value="{{ request('end_date') }}" style="border-radius: 6px; font-size: 0.85rem; height: 38px;">
+                            <div class="flex gap-2 sm:col-span-2 lg:col-span-1">
+                                <button type="submit" class="flex-1 lg:flex-none min-h-[44px] px-4 rounded-xl bg-[#111827] hover:bg-[#5417D7] text-white font-bold text-sm border-0 cursor-pointer inline-flex items-center justify-center gap-1.5">
+                                    <i class="bi bi-funnel" aria-hidden="true"></i> Filter
+                                </button>
+                                @if(request('start_date') || request('end_date'))
+                                    <a href="{{ route('premium.riwayat', request('status') ? ['status' => request('status')] : []) }}" class="min-h-[44px] px-4 rounded-xl border border-gray-300 bg-white text-[#111827] font-semibold text-sm inline-flex items-center justify-center no-underline">
+                                        Reset
+                                    </a>
+                                @endif
                             </div>
-                            <button type="submit" class="btn btn-sm btn-dark mb-2 mr-1" style="border-radius: 6px; font-weight: bold; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.5px; height: 38px; padding: 0 16px;">
-                                <i class="bi bi-filter"></i> Filter
-                            </button>
-                            @if(request('start_date') || request('end_date'))
-                                <a href="{{ route('premium.riwayat', request('status') ? ['status' => request('status')] : []) }}" class="btn btn-sm btn-outline-secondary mb-2" style="border-radius: 6px; font-weight: bold; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.5px; height: 38px; display: inline-flex; align-items: center; justify-content: center; padding: 0 16px;">
-                                    Reset
-                                </a>
-                            @endif
                         </form>
                     </div>
                     
@@ -194,36 +193,34 @@
                                     <span class="font-weight-bold text-dark" style="font-size: clamp(1rem, 4vw, 1.15rem);">Rp {{ number_format($item->harga_saat_beli, 0, ',', '.') }}</span>
                                 </div>
                                 
-                                <div class="d-flex flex-column gap-2 w-100">
+                                <div class="flex flex-col gap-2 w-full">
                                     @if($isPendingActiveMobile)
-                                    <a href="{{ route('metode_pembayaran', $item->order_id) }}" class="btn btn-dark font-weight-bold w-100" style="border-radius: 6px; font-size: 0.75rem; text-transform: uppercase; min-height: 40px; display: inline-flex; align-items: center; justify-content: center;">
-                                        <i class="bi bi-credit-card-fill mr-1"></i> Selesaikan
+                                    <a href="{{ route('metode_pembayaran', $item->order_id) }}" class="w-full min-h-[44px] px-4 rounded-xl bg-[#5417D7] hover:bg-[#4312AD] text-white font-bold text-sm inline-flex items-center justify-center gap-1.5 no-underline">
+                                        <i class="bi bi-credit-card-fill" aria-hidden="true"></i> Selesaikan Pembayaran
                                     </a>
                                     @elseif($item->status->value == 'success')
-                                        {{-- Primary Action Button --}}
                                         @if($item->varianLayanan?->tipeLayanan?->produk?->tipe_produk == 'digital')
-                                        <a href="{{ route('premium.digital.download', $item->order_id) }}" class="btn btn-dark font-weight-bold w-100" style="border-radius: 6px; font-size: 0.75rem; text-transform: uppercase; min-height: 40px; display: inline-flex; align-items: center; justify-content: center;">
-                                            <i class="bi bi-download mr-1"></i> Download File Digital
+                                        <a href="{{ route('premium.digital.download', $item->order_id) }}" class="w-full min-h-[44px] px-4 rounded-xl bg-[#5417D7] hover:bg-[#4312AD] text-white font-bold text-sm inline-flex items-center justify-center gap-1.5 no-underline">
+                                            <i class="bi bi-download" aria-hidden="true"></i> Download File Digital
                                         </a>
                                         @else
-                                        <button class="btn btn-dark font-weight-bold w-100" onclick="viewCredentials('{{ $item->order_id }}')" style="border-radius: 6px; font-size: 0.75rem; text-transform: uppercase; min-height: 40px; display: inline-flex; align-items: center; justify-content: center;">
-                                            <i class="bi bi-key-fill mr-1"></i> Lihat Akun
+                                        <button type="button" class="w-full min-h-[44px] px-4 rounded-xl bg-[#5417D7] hover:bg-[#4312AD] text-white font-bold text-sm border-0 cursor-pointer inline-flex items-center justify-center gap-1.5" onclick="viewCredentials('{{ $item->order_id }}')">
+                                            <i class="bi bi-key-fill" aria-hidden="true"></i> Lihat Akun
                                         </button>
                                         @endif
 
-                                        {{-- Secondary Action Buttons --}}
-                                        <div class="d-flex gap-2">
-                                            <a href="{{ route('premium.invoice.download', $item->order_id) }}" class="btn btn-outline-dark font-weight-bold flex-fill" target="_blank" style="border-radius: 6px; font-size: 0.75rem; text-transform: uppercase; min-height: 36px; display: inline-flex; align-items: center; justify-content: center;">
-                                                <i class="bi bi-file-earmark-pdf-fill mr-1"></i> Invoice
+                                        <div class="grid {{ !$item->review ? 'grid-cols-2' : 'grid-cols-1' }} gap-2">
+                                            <a href="{{ route('premium.invoice.download', $item->order_id) }}" class="min-h-[44px] px-3 rounded-xl border border-gray-300 bg-white text-[#111827] font-semibold text-sm inline-flex items-center justify-center gap-1.5 no-underline" target="_blank">
+                                                <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Invoice
                                             </a>
                                             @if(!$item->review)
-                                            <a href="{{ route('premium.review.show', $item->order_id) }}" class="btn btn-outline-dark font-weight-bold flex-fill" style="border-radius: 6px; font-size: 0.75rem; text-transform: uppercase; min-height: 36px; display: inline-flex; align-items: center; justify-content: center;">
-                                                <i class="bi bi-star-fill text-warning mr-1"></i> Ulas
+                                            <a href="{{ route('premium.review.show', $item->order_id) }}" class="min-h-[44px] px-3 rounded-xl border border-gray-300 bg-white text-[#111827] font-semibold text-sm inline-flex items-center justify-center gap-1.5 no-underline">
+                                                <i class="bi bi-star-fill text-[#B45309]" aria-hidden="true"></i> Beri Ulasan
                                             </a>
                                             @endif
                                         </div>
                                     @else
-                                    <div class="text-center text-muted" style="font-size: 0.85rem;">-</div>
+                                    <div class="text-center text-xs text-[#4B5563]">Tidak ada aksi tersedia</div>
                                     @endif
                                 </div>
                             </div>

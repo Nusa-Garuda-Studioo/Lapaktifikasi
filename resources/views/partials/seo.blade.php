@@ -28,6 +28,11 @@
     $isPrivateArea = request()->is('dashboard*', 'admin*', 'seller*', 'profile_customer*', 'premium/riwayat*', 'premium/laporan*', 'premium/kredensial*', 'login', 'pendaftaran', 'lupa_password', 'reset_password', 'offline*', 'banned*');
     $defaultRobots = $isPrivateArea ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
     $robotsDirective = trim($__env->yieldContent('meta_robots', $defaultRobots));
+
+    // @section('x', $nilai) sudah di-escape Blade; decode agar tidak ter-escape dua kali.
+    foreach (['fullTitle', 'metaDescription', 'metaKeywords', 'canonicalUrl', 'ogImage', 'ogType', 'robotsDirective'] as $var) {
+        $$var = html_entity_decode($$var, ENT_QUOTES, 'UTF-8');
+    }
 @endphp
 
 <!-- Basic Meta Tags -->
@@ -61,13 +66,14 @@
 <meta name="twitter:description" content="{{ $metaDescription }}">
 <meta name="twitter:image" content="{{ $ogImage }}">
 
-<!-- Search Engine Verification Tags (placeholder for admin) -->
-<meta name="google-site-verification" content="google-site-verification-token">
+@if(config('services.google.site_verification'))
+<meta name="google-site-verification" content="{{ config('services.google.site_verification') }}">
+@endif
 
 <!-- Global Organization & WebSite JSON-LD Schema -->
 <script type="application/ld+json">
 {
-  "{{ '@context' }}": "https://schema.org",
+  "@@context": "https://schema.org",
   "@graph": [
     {
       "@type": "Organization",
@@ -91,7 +97,9 @@
       },
       "contactPoint": {
         "@type": "ContactPoint",
-        "telephone": "{{ isset($websiteSettings) && $websiteSettings->contact_phone ? $websiteSettings->contact_phone : '+6281234567890' }}",
+        @if(!empty($websiteSettings->contact_phone))
+        "telephone": "{{ $websiteSettings->contact_phone }}",
+        @endif
         "contactType": "customer service",
         "email": "{{ isset($websiteSettings) && $websiteSettings->contact_email ? $websiteSettings->contact_email : 'support@lapaktifikasi.com' }}",
         "areaServed": "ID",

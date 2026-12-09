@@ -32,6 +32,15 @@ class CommandRouter
             return;
         }
 
+        if (in_array(strtolower(strtok($text, ' ')), ['/status', '/order', '/kredensial', '/perpanjang'], true)) {
+            if (!config('features.telegram_bot') || ($message['chat']['type'] ?? '') !== 'private'
+                || (string) ($message['from']['id'] ?? '') !== (string) $chatId) {
+                return;
+            }
+            $this->handleCustomerOrderCommand($chatId, $text);
+            return;
+        }
+
         // Split command and argument (e.g., "/start" or "/start auth_token_123")
         $parts = preg_split('/\s+/', $text, 2);
         $command = strtolower($parts[0] ?? '');
@@ -51,6 +60,46 @@ class CommandRouter
             '/bantuan', '/help' => $this->handleBantuan($chatId, $message),
             default => $this->handleUnknown($chatId, $command, $message),
         };
+    }
+
+    protected function handleCustomerOrderCommand(int|string $chatId, string $text): void
+    {
+        $user = User::where('telegram_chat_id', $chatId)->where('is_banned', false)->whereNull('telegram_blocked_at')->first();
+        if (!$user || (int) $user->role_id !== \App\Enums\Role::CUSTOMER->value) {
+            $this->client->sendMessage($chatId, 'Akun tidak tersedia. Silakan hubungkan akun customer di website.');
+            return;
+        }
+        $key = 'telegram_customer_command:' . $chatId;
+        if (RateLimiter::tooManyAttempts($key, 10)) {
+            $this->client->sendMessage($chatId, 'Terlalu banyak permintaan. Silakan coba lagi nanti.');
+            return;
+        }
+        RateLimiter::hit($key, 60);
+        $parts = preg_split('/\s+/', trim($text), 2);
+        $command = strtolower($parts[0]);
+        $orders = Pembelian::whereHas('customer', fn ($query) => $query->where('user_id', $user->id))
+            ->select(['id_pembelian', 'id_customer', 'id_varian', 'order_id', 'status', 'created_at']);
+        if ($command === '/status') {
+            $items = $orders->latest('id_pembelian')->limit(5)->get();
+            $lines = $items->map(fn ($order) => '<code>' . TelegramClient::escape($order->order_id) . '</code>: ' . TelegramClient::escape($order->status->value))->all();
+            $this->client->sendMessage($chatId, $lines ? implode("\n", $lines) : 'Belum ada pesanan.');
+            return;
+        }
+        $code = trim($parts[1] ?? '');
+        if (!preg_match('/^[A-Za-z0-9_-]{1,30}$/D', $code)) {
+            $this->client->sendMessage($chatId, 'Masukkan kode order secara lengkap.');
+            return;
+        }
+        $order = $orders->where('order_id', $code)->first();
+        if (!$order) {
+            $this->client->sendMessage($chatId, 'Pesanan tidak ditemukan.');
+            return;
+        }
+        if ($command === '/order') {
+            $this->client->sendMessage($chatId, '<code>' . TelegramClient::escape($order->order_id) . '</code>: ' . TelegramClient::escape($order->status->value));
+            return;
+        }
+        $this->client->sendMessage($chatId, 'Fitur ini belum tersedia.');
     }
 
     protected function handleStart(int|string $chatId, string $args, array $message): void
@@ -161,7 +210,6 @@ class CommandRouter
 
         // Cari pesanan SUCCESS milik customer yang masih dalam masa garansi
         $customerIds = CustomerModel::where('user_id', $user->id)->pluck('id')->toArray();
-        $customerIds[] = $user->id;
 
         $orders = Pembelian::with(['varianLayanan.tipeLayanan.produk.toko'])
             ->whereIn('id_customer', $customerIds)
@@ -225,12 +273,12 @@ class CommandRouter
             return;
         }
 
-        $activeTickets = Laporan::where('user_id', $user->id)
+        $activeTickets = app(\App\Services\Laporan\TicketAccess::class)->scope(Laporan::query(), $user)
             ->whereIn('status', ['pending', 'proses'])
             ->orderBy('created_at', 'desc')
             ->get();
 
-        $resolvedTickets = Laporan::where('user_id', $user->id)
+        $resolvedTickets = app(\App\Services\Laporan\TicketAccess::class)->scope(Laporan::query(), $user)
             ->where('status', 'selesai')
             ->orderBy('created_at', 'desc')
             ->take(5)

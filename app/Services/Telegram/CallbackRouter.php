@@ -159,10 +159,10 @@ class CallbackRouter
         // Validasi 3: Verifikasi hak atas tiket
         $isAdmin = $user->isAdmin();
         $context = app(NotificationRouter::class)->resolveTicketContext($laporan);
-        $isSeller = ($context['seller_user']?->id === $user->id || $laporan->assigned_to === $user->id);
+        $isSeller = $user->isSeller() && app(\App\Services\Laporan\TicketAccess::class)->canView($user, $laporan);
         $isCustomer = ($laporan->user_id === $user->id);
 
-        if (!$isAdmin && !$isSeller && !$isCustomer) {
+        if (!app(\App\Services\Laporan\TicketAccess::class)->canView($user, $laporan)) {
             $this->answerQuery($callbackId, 'Anda tidak memiliki hak akses atas tiket laporan ini.', true);
             return;
         }
@@ -380,8 +380,8 @@ class CallbackRouter
         bool $isAdmin,
         bool $isSeller
     ): void {
-        if (!$isAdmin && !$isSeller) {
-            $this->answerQuery($callbackId, 'Hanya seller terkait atau admin yang dapat menyelesaikan tiket ini.', true);
+        if (!$isAdmin) {
+            $this->answerQuery($callbackId, 'Hanya admin yang dapat menyelesaikan tiket ini.', true);
             return;
         }
 
@@ -522,6 +522,11 @@ class CallbackRouter
             return;
         }
 
+        if (!app(\App\Services\Laporan\TicketAccess::class)->canView($user, $laporan)) {
+            $this->client->sendMessage($chatId, 'Anda tidak memiliki akses ke tiket ini.');
+            return;
+        }
+
         TelegramSession::updateOrCreate(
             ['chat_id' => (int) $chatId],
             [
@@ -559,7 +564,6 @@ class CallbackRouter
         }
 
         $customerIds = CustomerModel::where('user_id', $user->id)->pluck('id')->toArray();
-        $customerIds[] = $user->id;
 
         $order = Pembelian::with(['varianLayanan.tipeLayanan.produk.toko'])
             ->where('order_id', $orderId)
@@ -715,6 +719,7 @@ class CallbackRouter
                 'deskripsi' => $payload['kronologi'],
                 'gambar' => $payload['gambar'] ?? null,
                 'sumber' => 'telegram',
+                'order_id' => $payload['order_id'],
                 'telegram_message_id' => $messageId,
             ]);
 

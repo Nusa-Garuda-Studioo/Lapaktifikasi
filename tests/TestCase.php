@@ -16,7 +16,7 @@ abstract class TestCase extends BaseTestCase
         $connection = config('database.default');
         $database = config("database.connections.{$connection}.database");
 
-        if (app()->environment('production') || str_contains(strtolower((string)$database), 'nusagar')) {
+        if (!app()->environment('testing') || $connection !== 'sqlite' || $database !== ':memory:' || config('database.connections.sqlite.url')) {
             abort(500, "FATAL ERROR: Automated testing dilarang dijalankan pada database production ('{$database}')! Konfigurasi testing database terlebih dahulu.");
         }
     }

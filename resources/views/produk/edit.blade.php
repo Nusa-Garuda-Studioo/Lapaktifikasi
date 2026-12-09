@@ -4,89 +4,69 @@
 
 @section('content')
 
-<div class="container">
-    <div class="row">
-        <div class="col-12">
-            <div class="card shadow p-3 mb-5 bg-white rounded mt-3">
-                <div class="ml-4">
-                    <div class="row mt-3 mb-3">
-                        <div class="col">
-                            <h5 class="text-primary">Update Produk</h5>
-                        </div>
-                    </div>
-
-                    <div class="row">
-                        <div class="col-md-8">
-                            <form method="post" action="{{ route('menu_produk.update', $data->id_produk) }}" enctype="multipart/form-data">
-                                @csrf
-                                @method('PUT')
-
-                                {{-- Nama Produk --}}
-                                <div class="form-group mr-3">
-                                    <label for="nama_produk"><strong>Nama Produk</strong></label>
-                                    <input type="text" class="form-control border border-primary @error('nama_produk') is-invalid @enderror"
-                                        id="nama_produk" name="nama_produk" autocomplete="off"
-                                        value="{{ old('nama_produk', $data->nama_produk) }}">
-                                    @error('nama_produk')
-                                    <div class="invalid-feedback">{{ ucfirst($message) }}</div>
-                                    @enderror
-                                </div>
-
-                                {{-- Deskripsi --}}
-                                <div class="form-group mr-3">
-                                    <label for="deskripsi">Deskripsi <small class="text-muted">(opsional)</small></label>
-                                    <input type="text" class="form-control border border-primary @error('deskripsi') is-invalid @enderror"
-                                        id="deskripsi" name="deskripsi" autocomplete="off"
-                                        value="{{ old('deskripsi', $data->deskripsi) }}">
-                                    @error('deskripsi')
-                                    <div class="invalid-feedback">{{ ucfirst($message) }}</div>
-                                    @enderror
-                                </div>
-
-                                {{-- Status --}}
-                                <div class="form-group mr-3">
-                                    <label for="status"><strong>Status</strong></label>
-                                    <select class="form-control border border-primary" id="status" name="status">
-                                        <option value="aktif" @if(old('status', $data->status) == 'aktif') selected @endif>Aktif</option>
-                                        <option value="nonaktif" @if(old('status', $data->status) == 'nonaktif') selected @endif>Nonaktif</option>
-                                    </select>
-                                </div>
-
-                                {{-- Cover Image --}}
-                                <div class="form-group mr-3">
-                                    <label for="gambar">Cover Image <small class="text-muted">(kosongkan jika tidak ganti)</small></label>
-                                    @if($data->gambar)
-                                    <div class="mb-2">
-                                        <img src="{{ asset('assets/img/produk_premium/' . $data->gambar) }}"
-                                            alt="Cover saat ini" style="max-height:100px;border-radius:6px;border:1px solid #ccc;">
-                                        <small class="d-block text-muted mt-1">Cover saat ini</small>
-                                    </div>
-                                    @endif
-                                    <div class="custom-file">
-                                        <input type="file" class="custom-file-input @error('gambar') is-invalid @enderror"
-                                            name="gambar" id="gambar" accept="image/jpeg,image/png,image/jpg,image/webp">
-                                        <label class="custom-file-label border border-primary" for="gambar">Pilih gambar baru...</label>
-                                    </div>
-                                    @error('gambar')
-                                    <div class="text-danger mt-1" style="font-size:0.85rem;">{{ ucfirst($message) }}</div>
-                                    @enderror
-                                    <div id="gambar-preview" class="mt-2"></div>
-                                </div>
-
-                                <hr />
-
-                                <div class="d-flex align-items-center" style="gap: 10px;">
-                                    <button type="submit" class="btn btn-primary">
-                                        <i class="fas fa-save mr-1"></i> Simpan Perubahan
-                                    </button>
-                                    <a href="{{ url('menu_produk') }}" class="btn btn-secondary">Batal</a>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            </div>
+<div style="max-width: 780px;">
+    <div class="dash-card">
+        <div class="pb-3 mb-4 border-bottom">
+            <h1 class="h4 font-weight-bold text-dark mb-1">Update Produk</h1>
+            <p class="text-muted small mb-0">Perbarui nama, deskripsi, status aktif, atau gambar cover produk.</p>
         </div>
+
+        <form method="post" action="{{ route('menu_produk.update', $data->id_produk) }}" enctype="multipart/form-data">
+            @csrf
+            @method('PUT')
+
+            <div class="form-group">
+                <label for="nama_produk" class="font-weight-bold small text-dark">Nama Produk</label>
+                <input type="text" class="form-control @error('nama_produk') is-invalid @enderror"
+                    id="nama_produk" name="nama_produk" autocomplete="off"
+                    value="{{ old('nama_produk', $data->nama_produk) }}" style="min-height: 44px; border-radius: 10px;">
+                @error('nama_produk')
+                <div class="invalid-feedback">{{ ucfirst($message) }}</div>
+                @enderror
+            </div>
+
+            <div class="form-group">
+                <label for="deskripsi" class="font-weight-bold small text-dark">Deskripsi <span class="text-muted font-weight-normal">(opsional)</span></label>
+                <input type="text" class="form-control @error('deskripsi') is-invalid @enderror"
+                    id="deskripsi" name="deskripsi" autocomplete="off"
+                    value="{{ old('deskripsi', $data->deskripsi) }}" style="min-height: 44px; border-radius: 10px;">
+                @error('deskripsi')
+                <div class="invalid-feedback">{{ ucfirst($message) }}</div>
+                @enderror
+            </div>
+
+            <div class="form-group">
+                <label for="status" class="font-weight-bold small text-dark">Status</label>
+                <select class="form-control" id="status" name="status" style="min-height: 44px; border-radius: 10px;">
+                    <option value="aktif" @if(old('status', $data->status) == 'aktif') selected @endif>Aktif</option>
+                    <option value="nonaktif" @if(old('status', $data->status) == 'nonaktif') selected @endif>Nonaktif</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="gambar" class="font-weight-bold small text-dark">Cover Image <span class="text-muted font-weight-normal">(kosongkan jika tidak ganti)</span></label>
+                @if($data->gambar)
+                <div class="mb-2">
+                    <img src="{{ \App\Support\MediaUrl::optimized('assets/img/produk_premium/' . $data->gambar) }}"
+                        alt="Cover saat ini" class="rounded border" style="max-height: 100px;">
+                    <small class="d-block text-muted mt-1">Cover saat ini</small>
+                </div>
+                @endif
+                <input type="file" class="form-control-file @error('gambar') is-invalid @enderror"
+                    name="gambar" id="gambar" accept="image/jpeg,image/png,image/jpg,image/webp">
+                @error('gambar')
+                <div class="text-danger mt-1 small">{{ ucfirst($message) }}</div>
+                @enderror
+                <div id="gambar-preview" class="mt-2"></div>
+            </div>
+
+            <div class="pt-3 mt-4 border-top d-flex flex-column-reverse flex-sm-row justify-content-sm-end" style="gap: 10px;">
+                <a href="{{ url('menu_produk') }}" class="btn btn-outline-secondary font-weight-bold px-4" style="min-height: 46px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;">Batal</a>
+                <button type="submit" class="btn font-weight-bold text-white px-4" style="min-height: 46px; border-radius: 10px; background: #5417d7;">
+                    <i class="bi bi-check2-circle mr-1" aria-hidden="true"></i> Simpan Perubahan
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -97,12 +77,10 @@
         if (this.files && this.files[0]) {
             const reader = new FileReader();
             reader.onload = e => {
-                preview.innerHTML = `<img src="${e.target.result}" style="max-height:120px;border-radius:6px;border:1px solid #ccc;" alt="preview">`;
+                preview.innerHTML = `<img src="${e.target.result}" style="max-height:120px;border-radius:8px;border:1px solid #cbd5e1;" alt="Preview gambar baru">`;
             };
             reader.readAsDataURL(this.files[0]);
         }
-        const label = this.nextElementSibling;
-        if (label) label.textContent = this.files[0]?.name || 'Pilih gambar baru...';
     });
 </script>
 

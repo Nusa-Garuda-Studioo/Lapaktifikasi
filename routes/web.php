@@ -61,7 +61,25 @@ Route::get('/', function () {
         $testimonis = collect();
     }
 
-    return view('welcome', compact('mitras', 'testimonis'));
+    try {
+        $produkTerbaru = \App\Models\Produk::publik()
+            ->with(['toko', 'tipeLayanan.varianLayanan'])
+            ->orderByDesc('id_produk')
+            ->limit(8)
+            ->get();
+        $tokoPilihan = \App\Models\Toko::where('status', 'aktif')
+            ->where('is_banned', false)
+            ->whereNotNull('slug')
+            ->orderByDesc('jumlah_review')
+            ->limit(8)
+            ->get();
+    } catch (\Throwable $e) {
+        report($e);
+        $produkTerbaru = collect();
+        $tokoPilihan = collect();
+    }
+
+    return view('welcome', compact('mitras', 'testimonis', 'produkTerbaru', 'tokoPilihan'));
 });
 
 Route::get('/banned', function () {
@@ -130,8 +148,9 @@ Route::prefix('webpush')->middleware('throttle:15,1')->group(function () {
 });
 
 // Katalog & Produk Publik (SEO Friendly / Shopee Style)
-Route::get('/katalog', [PremiumCustomerController::class, 'katalog'])->name('katalog');
-Route::get('/premium/katalog', [PremiumCustomerController::class, 'katalog'])->name('premium.katalog');
+Route::get('/katalog', [PremiumCustomerController::class, 'katalog'])->name('premium.katalog');
+// URL lama: 301 ke /katalog agar tidak ada halaman duplikat.
+Route::get('/premium/katalog', fn (Request $request) => redirect()->route('premium.katalog', $request->query(), 301))->name('katalog');
 Route::get('/produk/{product_slug}', [PremiumCustomerController::class, 'showWithoutStore'])->name('produk.show');
 Route::get('/toko/{store_slug}/produk/{product_slug}', [PremiumCustomerController::class, 'show'])->name('toko.produk.detail');
 Route::get('/premium/produk/{id}', [PremiumCustomerController::class, 'detail'])->name('premium.produk.detail');
@@ -181,6 +200,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/download_bukti_pembayaran/{order_id}', 'download_bukti_pembayaran')->name('download_bukti_pembayaran');
             Route::get('/bukti_pembayaran', 'index');
             Route::get('/metode_pembayaran/{order_id}', 'metode_pembayaran')->name('metode_pembayaran');
+            Route::get('/metode_pembayaran/{order_id}/fee', 'checkoutFee')->name('metode_pembayaran.fee')->middleware('throttle:30,1');
             Route::post('/metode_pembayaran/{order_id}/generate', 'generate_transaksi')->name('metode_pembayaran.generate');
             Route::get('/bukti_pembayaran/status/{order_id}', 'status')->name('bukti_pembayaran.status');
             Route::get('/api/status/{order_id}', 'statusApi')

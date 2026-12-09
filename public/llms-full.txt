@@ -6,7 +6,7 @@
 - **Niche / Industri:** E-Commerce, Marketplace Produk Digital, Software, Layanan Berlangganan Digital
 - **Bahasa Utama:** Bahasa Indonesia (id-ID)
 - **Mata Uang Transaksi:** Rupiah Indonesia (IDR)
-- **Situs Web Resmi:** https://lapaktifikasi.com
+- **Situs Web Resmi:** https://lapaktifikasi.id
 - **Wilayah Layanan:** Seluruh Indonesia
 - **Kontak Dukungan:** support@lapaktifikasi.com
 
@@ -26,7 +26,7 @@ Lapaktifikasi menyediakan dua kategori utama produk digital:
 - **Garansi Resmi:** Garansi pergantian akun (replace) atau refund saldo jika terjadi kendala teknis dalam masa aktif garansi melalui tiket Pusat Bantuan.
 
 ## 3. Sistem Pembayaran & Keamanan Transaksi
-- **Payment Gateway Terintegrasi:** Midtrans, Duitku, dan Pakasir.
+- **Payment Gateway Terintegrasi:** Midtrans, Pakasir, dan TriPay (sesuai konfigurasi aktif).
 - **Metode Pembayaran:**
   - QRIS (Dapat dipindai melalui BCA, Mandiri Livin, GoPay, OVO, Dana, ShopeePay, LinkAja, BCA Mobile, dll).
   - Virtual Account Bank (BCA, Mandiri, BNI, BRI, Permata).
@@ -38,14 +38,14 @@ Lapaktifikasi menyediakan dua kategori utama produk digital:
 - **Program Komunitas (Join Partner):** Komunitas atau institusi pendidikan dapat membuat hub e-commerce digital gratis dengan subdomain khusus (contoh: *komunitas*.lapaktifikasi.my.id) dengan skema bagi hasil komisi otomatis dan transparan.
 
 ## 5. Hubungan Navigasi & URL Kanonikal
-- Beranda: https://lapaktifikasi.com/
-- Katalog Lengkap: https://lapaktifikasi.com/katalog
-- Detail Toko: https://lapaktifikasi.com/toko/{store_slug}
-- Detail Produk: https://lapaktifikasi.com/toko/{store_slug}/produk/{product_slug}
-- Direktori Toko: https://lapaktifikasi.com/daftar_toko
-- Portal Berita: https://lapaktifikasi.com/news
-- Pendaftaran Seller: https://lapaktifikasi.com/daftar-jadi-seller
-- Kemitraan Komunitas: https://lapaktifikasi.com/join-partner
-- Syarat & Ketentuan: https://lapaktifikasi.com/syarat-ketentuan
-- Kebijakan Privasi: https://lapaktifikasi.com/kebijakan-privasi
-- Peta Situs: https://lapaktifikasi.com/sitemap.xml
+- Beranda: https://lapaktifikasi.id/
+- Katalog Lengkap: https://lapaktifikasi.id/katalog
+- Detail Toko: https://lapaktifikasi.id/toko/{store_slug}
+- Detail Produk: https://lapaktifikasi.id/toko/{store_slug}/produk/{product_slug}
+- Direktori Toko: https://lapaktifikasi.id/daftar_toko
+- Portal Berita: https://lapaktifikasi.id/news
+- Pendaftaran Seller: https://lapaktifikasi.id/daftar-jadi-seller
+- Kemitraan Komunitas: https://lapaktifikasi.id/join-partner
+- Syarat & Ketentuan: https://lapaktifikasi.id/syarat-ketentuan
+- Kebijakan Privasi: https://lapaktifikasi.id/kebijakan-privasi
+- Peta Situs: https://lapaktifikasi.id/sitemap.xml

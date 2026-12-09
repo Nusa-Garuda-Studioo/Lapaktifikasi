@@ -25,8 +25,7 @@ class LaporanController extends Controller
     public function index()
     {
         $userId = Auth::id();
-        $laporan = Laporan::with(['pesan'])
-            ->where('user_id', $userId)
+        $laporan = app(\App\Services\Laporan\TicketAccess::class)->scope(Laporan::with(['pesan']), Auth::user())
             ->orderBy('created_at', 'desc')
             ->get();
         return view('laporan.customer_index', compact('laporan'));
@@ -38,6 +37,7 @@ class LaporanController extends Controller
         $validator = Validator::make($request->all(), [
             'judul' => 'required|string|max:255',
             'deskripsi' => 'required|string',
+            'order_id' => 'required|string|max:30',
             'gambar' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048'
         ], [
             'judul.required' => 'Judul laporan harus diisi.',
@@ -70,6 +70,7 @@ class LaporanController extends Controller
             $this->laporanService->createTicket(Auth::user(), [
                 'judul' => $request->input('judul'),
                 'deskripsi' => $request->input('deskripsi'),
+                'order_id' => $request->input('order_id'),
                 'gambar' => $gambarPath,
                 'sumber' => 'web',
             ]);
@@ -174,24 +175,6 @@ class LaporanController extends Controller
      */
     protected function authorizeTicketAccess(Laporan $laporan, User $user): void
     {
-        if ($user->isAdmin()) {
-            return;
-        }
-
-        if ($laporan->user_id === $user->id) {
-            return;
-        }
-
-        if ($laporan->assigned_to === $user->id) {
-            return;
-        }
-
-        $context = app(NotificationRouter::class)->resolveTicketContext($laporan);
-        $seller = $context['seller_user'] ?? null;
-        if ($seller && $seller->id === $user->id) {
-            return;
-        }
-
-        abort(403, 'Anda tidak memiliki hak akses ke tiket laporan ini.');
+        abort_unless(app(\App\Services\Laporan\TicketAccess::class)->canView($user, $laporan), 403);
     }
 }

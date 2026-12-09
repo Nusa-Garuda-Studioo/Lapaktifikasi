@@ -36,6 +36,17 @@ class PremiumCustomerController extends Controller
         $toko_slug = $request->input('toko'); // Now using 'toko' slug
         $kategori = $request->input('kategori');
 
+        // Parameter lama ?id_toko= dialihkan ke ?toko={slug}
+        if ($request->filled('id_toko') && !$toko_slug) {
+            $legacy = Toko::find($request->input('id_toko'));
+            if ($legacy) {
+                return redirect()->route('premium.katalog', array_merge(
+                    $request->except('id_toko'),
+                    ['toko' => $legacy->slug ?: $legacy->id_toko]
+                ), 301);
+            }
+        }
+
         $toko = null;
         $id_toko = null;
         if ($toko_slug) {
@@ -52,7 +63,7 @@ class PremiumCustomerController extends Controller
             }
         }
 
-        $query = Produk::whereIn('status', ['aktif', 'active']);
+        $query = Produk::publik();
 
         if ($kategori && in_array($kategori, ['premium', 'digital'])) {
             $query->where('tipe_produk', $kategori);
@@ -233,6 +244,14 @@ class PremiumCustomerController extends Controller
             abort(404, 'Produk tidak ditemukan atau sudah tidak aktif.');
         }
 
+        // Semua varian URL (id, slug lama, toko salah) dialihkan ke satu URL kanonik.
+        if (!$produk->toko?->is_banned && rawurldecode(request()->url()) !== rawurldecode($produk->url_publik)) {
+            session()->reflash();
+            $query = request()->getQueryString();
+
+            return redirect()->to($produk->url_publik . ($query ? '?' . $query : ''), 301);
+        }
+
         return $this->renderDetailView($produk);
     }
 
@@ -311,6 +330,11 @@ class PremiumCustomerController extends Controller
             }
         }
 
+        $checkoutVouchers = collect();
+        if (config('features.checkout_breakdown') && $customer) {
+            $checkoutVouchers = app(\App\Services\CheckoutVoucherService::class)->available($toko?->id_toko);
+        }
+
         return view('premium_customer.detail', compact(
             'produk', 
             'customer', 
@@ -319,7 +343,7 @@ class PremiumCustomerController extends Controller
             'ratingDistribution',
             'minPrice',
             'maxPrice',
-            'gallery'
+            'gallery', 'checkoutVouchers'
         ));
     }
 

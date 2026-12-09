@@ -3,43 +3,38 @@
 @section('title', 'Lupa Password - Lapaktifikasi')
 
 @section('content')
-
-<h2 class="auth-form-title">Lupa Password</h2>
-<p class="auth-form-subtitle">Masukkan alamat email Anda di bawah ini untuk menerima tautan pemulihan kata sandi.</p>
+<h1 class="auth-form-title">Lupa Password</h1>
+<p class="auth-form-subtitle">Masukkan alamat email terdaftar untuk menerima tautan pemulihan kata sandi.</p>
 
 @if(session()->has('status'))
-<div class="alert alert-success text-center mb-3 py-2 small rounded-lg" role="alert">
-    <i class="bi bi-check-circle-fill mr-1"></i> {{session()->get('status')}}
-</div>
+    <div class="auth-alert auth-alert-success" role="alert">
+        <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+        <span>{{ session()->get('status') }}</span>
+    </div>
 @endif
 
-<form method="POST" action="{{route('password.email')}}">
+<form method="POST" action="{{ route('password.email') }}">
     @csrf
 
-    <div class="form-group mb-4">
+    <div class="auth-field" style="margin-bottom: 22px;">
         <label class="auth-label" for="email">Email Terdaftar</label>
         <div class="auth-input-group">
-            <i class="bi bi-envelope auth-input-icon"></i>
-            <input id="email" type="email" class="form-control auth-control @error('email') is-invalid @enderror" name="email"
-                tabindex="1" autocomplete="off" value="{{old('email')}}" placeholder="nama@email.com" required>
+            <i class="bi bi-envelope auth-input-icon" aria-hidden="true"></i>
+            <input id="email" type="email" class="auth-control @error('email') is-invalid @enderror" name="email"
+                autocomplete="email" value="{{ old('email') }}" placeholder="email@contoh.com" required>
         </div>
-        @if ($errors->has('email'))
-        <p class="text-danger small mt-1 mb-2"><i class="bi bi-exclamation-circle-fill mr-1"></i>
-            {{ucfirst($errors->first('email'))}}
-        </p>
-        @endif
+        @error('email')
+            <p class="auth-error" role="alert"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i> {{ ucfirst($message) }}</p>
+        @enderror
     </div>
 
-    <div class="form-group mb-0">
-        <button type="submit" class="btn btn-auth-primary" tabindex="4">
-            <span>Kirim Link Reset</span>
-            <i class="bi bi-send-fill ml-1 small"></i>
-        </button>
-    </div>
+    <button type="submit" class="btn-auth-primary">
+        <i class="bi bi-send-fill" aria-hidden="true"></i>
+        <span>Kirim Link Reset</span>
+    </button>
 </form>
 
-<div class="text-center mt-4 text-muted small">
-    Ingat password Anda? <a href="{{url('/login')}}" class="auth-link">Kembali Login</a>
+<div class="auth-footer-note">
+    Ingat kata sandi Anda? <a href="{{ url('/login') }}" class="auth-link">Kembali Masuk</a>
 </div>
-
 @endsection

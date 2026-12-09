@@ -1,150 +1,162 @@
-/* Customer Payment Status Page Styles */
+/* Customer Payment Status Page Styles - DESIGN.md */
 
 .status-container {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    margin-top: 10px;
-    animation: statusFadeIn 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+    max-width: 680px;
+    margin: 0 auto;
 }
 
 .status-card {
-    background: #ffffff !important;
-    border: 1px solid #000000 !important;
-    border-radius: 16px !important;
-    padding: 40px !important;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05) !important;
-    position: relative !important;
-    overflow: hidden !important;
-}
-
-.status-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 4px;
-    background: #000000;
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 18px;
+    padding: 36px 32px;
+    box-shadow: 0 2px 10px rgba(17, 24, 39, 0.04);
+    position: relative;
+    overflow: hidden;
 }
 
 .status-icon-wrapper {
-    font-size: 3.5rem;
-    margin-bottom: 20px;
+    font-size: 3.25rem;
+    margin-bottom: 16px;
     line-height: 1;
 }
 
 .status-title {
-    font-size: 1.5rem;
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    text-transform: uppercase;
-    color: #000000;
-    margin-bottom: 10px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(1.3rem, 3vw, 1.65rem);
+    font-weight: 700;
+    color: #111827;
+    margin-bottom: 8px;
 }
 
 .status-desc {
-    font-size: 0.95rem;
-    color: #555555;
+    font-size: 0.9375rem;
+    color: #4B5563;
     max-width: 480px;
-    margin: 0 auto 30px auto;
+    margin: 0 auto 24px;
     line-height: 1.6;
 }
 
 .order-details-box {
-    background: #fafafa;
-    border: 1px solid #e5e5e5;
-    border-radius: 12px;
-    padding: 24px;
-    margin-bottom: 30px;
+    background: #F8FAFC;
+    border: 1px solid #E5E7EB;
+    border-radius: 14px;
+    padding: 18px 20px;
+    margin-bottom: 24px;
     text-align: left;
 }
 
 .order-details-title {
+    font-family: 'Space Grotesk', sans-serif;
     font-size: 0.85rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: #000000;
-    margin-bottom: 16px;
-    border-bottom: 1px solid #e5e5e5;
-    padding-bottom: 10px;
+    letter-spacing: 0.04em;
+    color: #111827;
+    margin-bottom: 14px;
+    border-bottom: 1px solid #E5E7EB;
+    padding-bottom: 8px;
 }
 
 .detail-row {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 10px;
     font-size: 0.9rem;
 }
 
 .detail-row:last-child {
     margin-bottom: 0;
-    padding-top: 12px;
-    border-top: 1px dashed #e5e5e5;
+    padding-top: 10px;
+    border-top: 1px solid #E5E7EB;
     font-weight: 700;
 }
 
 .detail-label {
-    color: #666666;
+    color: #4B5563;
+    font-weight: 600;
+    flex-shrink: 0;
 }
 
 .detail-value {
-    color: #000000;
-    font-weight: 600;
+    color: #111827;
+    font-weight: 700;
+    text-align: right;
+    min-width: 0;
+    word-break: break-word;
 }
 
 .btn-action-group {
     display: flex;
     justify-content: center;
-    gap: 12px;
+    gap: 10px;
     flex-wrap: wrap;
 }
 
 .btn-mono {
-    font-family: inherit !important;
-    font-size: 0.85rem !important;
-    font-weight: 700 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.5px !important;
-    padding: 12px 24px !important;
-    border-radius: 8px !important;
-    cursor: pointer !important;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 8px !important;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 700;
+    min-height: 46px;
+    padding: 10px 22px;
+    border-radius: 12px;
+    cursor: pointer;
+    text-decoration: none !important;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
 }
 
 .btn-mono-primary {
-    background: #000000 !important;
-    color: #ffffff !important;
-    border: 1px solid #000000 !important;
+    background: #5417D7;
+    color: #FFFFFF !important;
+    border: 1.5px solid #5417D7;
 }
 
 .btn-mono-primary:hover {
-    background: transparent !important;
-    color: #000000 !important;
-    text-decoration: none !important;
+    background: #4312AD;
+    border-color: #4312AD;
 }
 
 .btn-mono-secondary {
-    background: #ffffff !important;
-    color: #000000 !important;
-    border: 1px solid #000000 !important;
+    background: #FFFFFF;
+    color: #111827 !important;
+    border: 1.5px solid #CBD5E1;
 }
 
 .btn-mono-secondary:hover {
-    background: #fafafa !important;
-    text-decoration: none !important;
+    background: #F3F4F6;
+    border-color: #94A3B8;
 }
 
-@keyframes statusFadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
+@media (max-width: 639px) {
+    .status-card {
+        padding: 24px 16px;
     }
-    to {
-        opacity: 1;
-        transform: translateY(0);
+
+    .order-details-box {
+        padding: 14px;
+    }
+
+    .detail-row {
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .detail-value {
+        text-align: left;
+    }
+
+    .btn-action-group {
+        flex-direction: column;
+    }
+
+    .btn-mono {
+        width: 100%;
     }
 }

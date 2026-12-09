@@ -33,6 +33,11 @@ class LaporanService
      */
     public function createTicket(User $user, array $data): Laporan
     {
+        $order = \App\Models\Pembelian::where('order_id', $data['order_id'] ?? '')
+            ->whereHas('customer', fn ($q) => $q->where('user_id', $user->id))->first();
+        if (!$order) {
+            throw ValidationException::withMessages(['order_id' => 'Pesanan tidak ditemukan atau bukan milik Anda.']);
+        }
         // 1. Rate limit: Maksimal 3 tiket baru per jam per customer
         $limiterKey = 'laporan_create:' . $user->id;
         if (RateLimiter::tooManyAttempts($limiterKey, 3)) {
@@ -57,9 +62,10 @@ class LaporanService
         $slaHours = SettingWebsite::getCached()?->sla_respon_jam ?? 3;
         $slaDueAt = now()->addHours($slaHours);
 
-        return DB::transaction(function () use ($user, $data, $judul, $deskripsi, $slaDueAt, $limiterKey) {
+        return DB::transaction(function () use ($user, $data, $judul, $deskripsi, $slaDueAt, $limiterKey, $order) {
             $laporan = Laporan::create([
                 'user_id' => $user->id,
+                'id_pembelian' => $order->id_pembelian,
                 'assigned_to' => $data['assigned_to'] ?? null,
                 'judul' => $judul,
                 'deskripsi' => $deskripsi,
@@ -103,6 +109,8 @@ class LaporanService
         ?string $lampiran = null,
         ?int $telegramMessageId = null
     ): LaporanPesan {
+        abort_unless(app(TicketAccess::class)->canView($sender, $laporan), 403);
+        abort_if($laporan->status === 'selesai', 403);
         $cleanBody = trim($body);
 
         $senderRole = match (true) {
@@ -165,6 +173,7 @@ class LaporanService
      */
     public function assignTicket(Laporan $laporan, User $actor, ?User $assignee = null, string $sumber = 'telegram_seller'): Laporan
     {
+        abort_unless(app(TicketAccess::class)->canView($actor, $laporan), 403);
         $targetUser = $assignee ?? $actor;
         $oldStatus = $laporan->status;
 
@@ -216,6 +225,7 @@ class LaporanService
         string $sumber = 'web_admin',
         ?string $keterangan = null
     ): Laporan {
+        abort_unless(app(TicketAccess::class)->canChangeStatus($actor, $laporan, $newStatus), 403);
         if (!in_array($newStatus, ['pending', 'proses', 'selesai'], true)) {
             throw new \InvalidArgumentException("Status {$newStatus} tidak valid.");
         }
@@ -225,7 +235,7 @@ class LaporanService
             return $laporan;
         }
 
-        $laporan->update(['status' => $newStatus]);
+        $laporan->update(['status' => $newStatus, 'selesai_at' => $newStatus === 'selesai' ? now() : null]);
 
         $this->logStatusChange($laporan, $oldStatus, $newStatus, $sumber, $actor->id, $keterangan);
 
@@ -367,9 +377,6 @@ class LaporanService
 
         // Baris 3: Selesai & Buka Website
         $row3 = [];
-        if ($status !== 'selesai') {
-            $row3[] = ['text' => '✅ Selesai', 'callback_data' => "lp:{$id}:selesai"];
-        }
         $row3[] = ['text' => '🌐 Buka di Website', 'url' => url('/premium/laporan/' . $id)];
         $buttons[] = $row3;
 

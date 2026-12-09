@@ -1,264 +1,197 @@
-/* Riwayat Pembelian Customer Page Styles */
+/* Riwayat Pembelian Customer Page Styles - DESIGN.md */
 
 .riwayat-container {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    margin-top: 10px;
 }
 
 .riwayat-header-title {
-    font-size: 1.75rem;
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    color: #1a1a1a;
-    margin-bottom: 24px;
-    text-transform: uppercase;
-    border-left: 4px solid #000000;
-    padding-left: 14px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(1.3rem, 2.8vw, 1.7rem);
+    font-weight: 700;
+    color: #111827;
+    margin-bottom: 16px;
 }
 
 .mono-card {
-    background: #ffffff !important;
-    border: 1px solid #000000 !important;
-    border-radius: 16px !important;
-    padding: 35px !important;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05) !important;
-    position: relative !important;
-    overflow: hidden !important;
-    animation: profileFadeIn 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04);
 }
 
-.mono-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 4px;
-    background: #000000;
+@media (max-width: 639px) {
+    .mono-card {
+        padding: 16px 14px;
+    }
 }
 
 .form-title {
-    font-size: 1.15rem;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 1.05rem;
     font-weight: 700;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    color: #000000;
-    margin-bottom: 28px;
-    border-bottom: 1px solid #e5e5e5;
-    padding-bottom: 14px;
+    color: #111827;
 }
 
-.mono-btn-primary {
-    background: #000000 !important;
-    color: #ffffff !important;
-    border: 1px solid #000000 !important;
-    font-weight: 700 !important;
-    font-size: 0.78rem !important;
-    letter-spacing: 0.5px !important;
-    text-transform: uppercase !important;
-    padding: 8px 16px !important;
-    border-radius: 6px !important;
-    cursor: pointer !important;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 6px !important;
-}
-
-.mono-btn-primary:hover {
-    background: transparent !important;
-    color: #000000 !important;
-}
-
-@keyframes profileFadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(15px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-/* Table custom styling */
-.table-responsive {
-    border-radius: 12px;
-    overflow-x: auto !important;
-    border: 1px solid #e5e5e5;
-}
-
-.mono-table {
-    width: 100%;
-    margin-bottom: 0 !important;
-    background-color: #ffffff;
-}
-
-.mono-table th {
-    background-color: #000000 !important;
-    color: #ffffff !important;
-    font-weight: 700 !important;
-    text-transform: uppercase !important;
-    font-size: 0.78rem !important;
-    letter-spacing: 0.8px !important;
-    padding: 16px 20px !important;
-    border: none !important;
-}
-
-.mono-table td {
-    padding: 16px 20px !important;
-    font-size: 0.88rem !important;
-    color: #333333 !important;
-    vertical-align: middle !important;
-    border-bottom: 1px solid #f0f0f0 !important;
-}
-
-.mono-table tbody tr:nth-of-type(even) {
-    background-color: #fafafa;
-}
-
-.mono-table tbody tr:hover {
-    background-color: #f5f5f5;
-}
-
-/* Minimalist Badges */
-.mono-badge {
-    font-size: 0.68rem !important;
-    font-weight: 800 !important;
-    letter-spacing: 0.5px !important;
-    text-transform: uppercase !important;
-    padding: 5px 10px !important;
-    border-radius: 4px !important;
-    display: inline-block !important;
-}
-
-.mono-badge-pending {
-    background-color: #ffffff !important;
-    color: #7d6318 !important;
-    border: 1px solid #eed27a !important;
-}
-
-.mono-badge-success {
-    background-color: #ffffff !important;
-    color: #000000 !important;
-    border: 1px solid #000000 !important;
-}
-
-.mono-badge-expired {
-    background-color: #ffffff !important;
-    color: #888888 !important;
-    border: 1px solid #e5e5e5 !important;
-}
-
-.mono-badge-failed {
-    background-color: #ffffff !important;
-    color: #ea5455 !important;
-    border: 1px solid #fcd4d4 !important;
-}
-
-/* Modal Styles override */
-.mono-modal-alert {
-    background-color: #fffdf5 !important;
-    border: 1px dashed #eed27a !important;
-    color: #7d6318 !important;
-    border-radius: 8px !important;
-    padding: 12px 16px !important;
-    font-size: 0.82rem !important;
-    margin-bottom: 20px !important;
-}
-
-.mono-input-label {
-    font-size: 0.72rem !important;
-    font-weight: 700 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.8px !important;
-    color: #666666 !important;
-    margin-bottom: 6px !important;
-}
-
-.mono-input-val {
-    background-color: #ffffff !important;
-    border: 1px solid #000000 !important;
-    color: #000000 !important;
-    font-weight: 700 !important;
-    border-radius: 8px !important;
-    padding: 10px 14px !important;
-    font-size: 0.9rem !important;
-}
-
-.mono-btn-outline {
-    border: 1px solid #000000 !important;
-    background-color: transparent !important;
-    color: #000000 !important;
-    font-weight: 700 !important;
-    text-transform: uppercase !important;
-    font-size: 0.78rem !important;
-    padding: 10px 18px !important;
-    border-radius: 0 8px 8px 0 !important;
-    transition: all 0.2s ease !important;
-}
-
-.mono-btn-outline:hover {
-    background-color: #000000 !important;
-    color: #ffffff !important;
-}
-
-.mono-btn-secondary {
-    border: 1px solid #cccccc !important;
-    background-color: transparent !important;
-    color: #666666 !important;
-    font-weight: 700 !important;
-    text-transform: uppercase !important;
-    font-size: 0.78rem !important;
-    padding: 10px 24px !important;
-    border-radius: 8px !important;
-    transition: all 0.2s ease !important;
-}
-
-.mono-btn-secondary:hover {
-    background-color: #f2f2f2 !important;
-    color: #333333 !important;
-}
-
-/* Tab Navigation Filter */
+/* Tab Navigation Filter (>=44px tap targets) */
 .tab-nav-container {
     display: flex;
     gap: 8px;
     overflow-x: auto;
     white-space: nowrap;
     -webkit-overflow-scrolling: touch;
-    padding-bottom: 8px;
+    padding-bottom: 4px;
 }
 
 .riwayat-tab-btn {
-    border-radius: 20px;
-    padding: 8px 18px;
-    background: #f8f9fa;
-    color: #1a1a1a;
-    border: 1px solid #d1d5db;
+    border-radius: 10px;
+    min-height: 44px;
+    padding: 8px 16px;
+    background: #FFFFFF;
+    color: #111827 !important;
+    border: 1.5px solid #CBD5E1;
     text-decoration: none !important;
-    font-weight: 700;
-    font-size: 0.85rem;
-    transition: all 0.2s ease;
+    font-weight: 600;
+    font-size: 0.875rem;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .riwayat-tab-btn:hover {
-    background: #e5e7eb;
-    color: #000000;
-    border-color: #000000;
+    background: #F3F4F6;
+    border-color: #111827;
 }
 
 .riwayat-tab-btn.active {
-    background: #000000;
-    color: #ffffff;
-    border-color: #000000;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    background: #5417D7;
+    color: #FFFFFF !important;
+    border-color: #5417D7;
+    font-weight: 700;
 }
 
-/* Action Button Group */
+/* Table Styling */
+.table-responsive {
+    border-radius: 12px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid #E5E7EB;
+}
+
+.mono-table {
+    width: 100%;
+    margin-bottom: 0 !important;
+    background-color: #FFFFFF;
+}
+
+.mono-table th {
+    background-color: #F8FAFC !important;
+    color: #374151 !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    font-size: 0.75rem !important;
+    letter-spacing: 0.04em !important;
+    padding: 12px 14px !important;
+    border-bottom: 1px solid #E5E7EB !important;
+    white-space: nowrap;
+}
+
+.mono-table td {
+    padding: 14px !important;
+    font-size: 0.875rem !important;
+    color: #1F2937 !important;
+    vertical-align: middle !important;
+    border-bottom: 1px solid #F1F5F9 !important;
+}
+
+/* WCAG AA Badges */
+.mono-badge {
+    font-size: 0.75rem !important;
+    font-weight: 700 !important;
+    padding: 4px 10px !important;
+    border-radius: 9999px !important;
+    display: inline-flex !important;
+    align-items: center;
+    white-space: nowrap;
+}
+
+.mono-badge-pending {
+    background-color: #FEF3C7 !important;
+    color: #92400E !important;
+}
+
+.mono-badge-success {
+    background-color: #DCFCE7 !important;
+    color: #15803D !important;
+}
+
+.mono-badge-expired {
+    background-color: #F3F4F6 !important;
+    color: #4B5563 !important;
+}
+
+.mono-badge-failed {
+    background-color: #FEE2E2 !important;
+    color: #B91C1C !important;
+}
+
+/* Modal Helpers */
+.mono-modal-alert {
+    background-color: #FEF3C7;
+    border: 1px solid #FDE68A;
+    color: #92400E;
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 0.84rem;
+    margin-bottom: 16px;
+}
+
+.mono-input-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #374151;
+    margin-bottom: 6px;
+    display: block;
+}
+
+.mono-input-val {
+    background-color: #F8FAFC !important;
+    border: 1.5px solid #CBD5E1 !important;
+    color: #111827 !important;
+    font-weight: 600 !important;
+    border-radius: 10px 0 0 10px !important;
+    min-height: 44px;
+}
+
+.mono-btn-outline {
+    border: 1.5px solid #5417D7 !important;
+    background-color: #5417D7 !important;
+    color: #FFFFFF !important;
+    font-weight: 700 !important;
+    font-size: 0.82rem !important;
+    min-height: 44px;
+    padding: 0 16px !important;
+    border-radius: 0 10px 10px 0 !important;
+}
+
+.mono-btn-outline:hover {
+    background-color: #4312AD !important;
+    border-color: #4312AD !important;
+}
+
+.mono-btn-secondary {
+    border: 1.5px solid #CBD5E1 !important;
+    background-color: #FFFFFF !important;
+    color: #111827 !important;
+    font-weight: 700 !important;
+    font-size: 0.85rem !important;
+    min-height: 44px;
+    padding: 8px 20px !important;
+    border-radius: 10px !important;
+}
+
 .table-action-group {
     display: flex;
     align-items: center;

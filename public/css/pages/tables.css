@@ -1,10 +1,11 @@
-/* DataTables & Modern Table Styling matching index.html */
+/* Responsive Table Styling (overflow-x: auto prevents mobile clipping) */
 
 .dash-table-wrapper {
     background-color: #ffffff;
-    border-radius: 1rem;
-    overflow: hidden;
-    border: 1px solid #f3f4f6;
+    border-radius: 0.875rem;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid #e5e7eb;
 }
 
 .table.dash-table {
@@ -12,22 +13,23 @@
 }
 
 .table.dash-table thead th {
-    background-color: #f9fafb !important;
-    color: #4b5563 !important;
-    font-size: 0.8rem !important;
+    background-color: #f8fafc !important;
+    color: #374151 !important;
+    font-size: 0.75rem !important;
     font-weight: 700 !important;
     text-transform: uppercase !important;
-    letter-spacing: 0.05em !important;
+    letter-spacing: 0.04em !important;
     border-bottom: 1px solid #e5e7eb !important;
-    padding: 1rem 1.25rem !important;
+    padding: 0.85rem 1rem !important;
+    white-space: nowrap;
 }
 
 .table.dash-table tbody td {
-    padding: 1rem 1.25rem !important;
+    padding: 0.85rem 1rem !important;
     vertical-align: middle !important;
     color: #1f2937 !important;
-    font-size: 0.9rem !important;
-    border-bottom: 1px solid #f3f4f6 !important;
+    font-size: 0.875rem !important;
+    border-bottom: 1px solid #f1f5f9 !important;
 }
 
 .table.dash-table tbody tr:last-child td {
@@ -35,8 +37,8 @@
 }
 
 .dataTables_wrapper .dataTables_paginate .paginate_button.current {
-    background: #6d28d9 !important;
+    background: #5417D7 !important;
     color: #ffffff !important;
-    border-radius: 9999px !important;
+    border-radius: 10px !important;
     border: none !important;
 }

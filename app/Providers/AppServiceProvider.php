@@ -62,6 +62,7 @@ class AppServiceProvider extends ServiceProvider
         if (class_exists(Pembelian::class) && class_exists(PembelianPolicy::class)) {
             Gate::policy(Pembelian::class, PembelianPolicy::class);
         }
+        Gate::policy(Review::class, \App\Policies\ReviewPolicy::class);
         if (class_exists(News::class) && class_exists(NewsPolicy::class)) {
             Gate::policy(News::class, NewsPolicy::class);
         }

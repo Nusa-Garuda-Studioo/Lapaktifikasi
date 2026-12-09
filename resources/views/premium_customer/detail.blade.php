@@ -5,8 +5,8 @@
     $storeName = $toko ? $toko->nama_toko : 'Lapaktifikasi';
     $productCleanDesc = Str::limit(strip_tags($produk->deskripsi ?? 'Beli ' . $produk->nama_produk . ' dengan harga terbaik, garansi resmi, dan pengiriman otomatis instan di Lapaktifikasi.'), 155);
     $productImage = $produk->gambar ? asset('assets/img/produk_premium/' . $produk->gambar) : (isset($websiteSettings) && $websiteSettings->logo_path ? asset($websiteSettings->logo_path) : asset('assets/img/brand_ambassador.jpg'));
-    $productRating = $toko ? (float) $toko->rating_rata_rata : 5.0;
-    $productReviewCount = $toko ? (int) $toko->jumlah_review : 0;
+    $productInStock = $produk->tipe_produk === 'digital'
+        || $produk->tipeLayanan->flatMap->varianLayanan->sum('stok_tersedia') > 0;
 @endphp
 
 @section('title', $produk->nama_produk . ' - ' . $storeName)
@@ -15,11 +15,12 @@
 @section('meta_keywords', 'jual ' . strtolower($produk->nama_produk) . ', beli ' . strtolower($produk->nama_produk) . ', ' . strtolower($produk->nama_produk) . ' murah, akun premium, produk digital, software aplikasi, ' . strtolower($storeName))
 @section('og_type', 'product')
 @section('og_image', $productImage)
+@section('canonical_url', $produk->url_publik)
 
 @section('og_extra')
 <meta property="product:price:amount" content="{{ $minPrice }}">
 <meta property="product:price:currency" content="IDR">
-<meta property="product:availability" content="in stock">
+<meta property="product:availability" content="{{ $productInStock ? 'in stock' : 'out of stock' }}">
 <meta property="product:retailer_item_id" content="{{ $produk->id_produk }}">
 @endsection
 
@@ -27,7 +28,7 @@
 <!-- Schema.org Product Structured Data (Google Rich Results / Shopee Standard) -->
 <script type="application/ld+json">
 {
-  "{{ '@context' }}": "https://schema.org/",
+  "@@context": "https://schema.org/",
   "@type": "Product",
   "name": {!! json_encode($produk->nama_produk) !!},
   "image": [
@@ -40,61 +41,16 @@
     "@type": "Brand",
     "name": {!! json_encode($storeName) !!}
   },
-  @if($productReviewCount > 0)
-  "aggregateRating": {
-    "@type": "AggregateRating",
-    "ratingValue": "{{ number_format($productRating, 1) }}",
-    "reviewCount": "{{ $productReviewCount }}",
-    "bestRating": "5",
-    "worstRating": "1"
-  },
-  @endif
   "offers": {
     "@type": "Offer",
-    "url": "{{ url()->current() }}",
+    "url": "{{ $produk->url_publik }}",
     "priceCurrency": "IDR",
     "price": "{{ $minPrice }}",
-    "priceValidUntil": "{{ now()->addYear()->format('Y-m-d') }}",
     "itemCondition": "https://schema.org/NewCondition",
-    "availability": "https://schema.org/InStock",
+    "availability": "https://schema.org/{{ $productInStock ? 'InStock' : 'OutOfStock' }}",
     "seller": {
       "@type": "Organization",
       "name": {!! json_encode($storeName) !!}
-    },
-    "hasMerchantReturnPolicy": {
-      "@type": "MerchantReturnPolicy",
-      "applicableCountry": "ID",
-      "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
-      "merchantReturnDays": 30,
-      "returnMethod": "https://schema.org/ReturnOnline",
-      "returnFees": "https://schema.org/FreeReturn"
-    },
-    "shippingDetails": {
-      "@type": "OfferShippingDetails",
-      "shippingRate": {
-        "@type": "MonetaryAmount",
-        "value": "0",
-        "currency": "IDR"
-      },
-      "shippingDestination": {
-        "@type": "DefinedRegion",
-        "addressCountry": "ID"
-      },
-      "deliveryTime": {
-        "@type": "ShippingDeliveryTime",
-        "handlingTime": {
-          "@type": "QuantitativeValue",
-          "minValue": 0,
-          "maxValue": 0,
-          "unitCode": "DAY"
-        },
-        "transitTime": {
-          "@type": "QuantitativeValue",
-          "minValue": 0,
-          "maxValue": 0,
-          "unitCode": "DAY"
-        }
-      }
     }
   }
 }
@@ -103,7 +59,7 @@
 <!-- BreadcrumbList Schema for Google Navigation Trail -->
 <script type="application/ld+json">
 {
-  "{{ '@context' }}": "https://schema.org",
+  "@@context": "https://schema.org",
   "@type": "BreadcrumbList",
   "itemListElement": [
     {
@@ -122,7 +78,7 @@
       "@type": "ListItem",
       "position": 3,
       "name": {!! json_encode($produk->nama_produk) !!},
-      "item": "{{ url()->current() }}"
+      "item": "{{ $produk->url_publik }}"
     }
   ]
 }
@@ -130,7 +86,7 @@
 @endpush
 
 @push('styles')
-    <link rel="stylesheet" href="{{ asset('css/pages/customer-detail.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/pages/customer-detail.css') }}?v={{ file_exists(public_path('css/pages/customer-detail.css')) ? filemtime(public_path('css/pages/customer-detail.css')) : 1 }}">
 @endpush
 
 @section('content')
@@ -145,7 +101,7 @@
     <!-- Breadcrumb Nav (Toko > Kategori > Nama Produk) -->
     <div class="shopee-breadcrumb">
         @if($toko)
-            <a href="{{ route('premium.katalog', ['id_toko' => $toko->id_toko]) }}"><i class="bi bi-shop mr-1"></i> {{ $toko->nama_toko }}</a>
+            <a href="{{ route('premium.katalog', ['toko' => $toko->slug ?: $toko->id_toko]) }}"><i class="bi bi-shop mr-1"></i> {{ $toko->nama_toko }}</a>
             <span class="mx-2">&gt;</span>
         @else
             <a href="{{ route('premium.katalog') }}"><i class="bi bi-shop mr-1"></i> Toko</a>
@@ -164,15 +120,20 @@
         <div class="row">
             <!-- KOLOM KIRI: GALERI GAMBAR -->
             <div class="col-12 col-lg-5 mb-4 mb-lg-0">
+                @php
+                    $firstGalleryRel = count($gallery) > 0 ? ltrim(str_replace(url('/') . '/', '', $gallery[0]), '/') : null;
+                    $hasGalleryImg = $firstGalleryRel && \App\Support\MediaUrl::exists($firstGalleryRel);
+                    $hasMainImg = $produk->gambar && \App\Support\MediaUrl::exists('assets/img/produk_premium/' . $produk->gambar);
+                @endphp
                 <div class="shopee-gallery-main">
-                    @if(count($gallery) > 0)
-                        <img id="mainProductImg" src="{{ $gallery[0] }}" alt="{{ $produk->nama_produk }}">
-                    @elseif($produk->gambar)
-                        <img id="mainProductImg" src="{{ asset('assets/img/produk_premium/' . $produk->gambar) }}" alt="{{ $produk->nama_produk }}">
+                    @if($hasGalleryImg)
+                        <img id="mainProductImg" src="{{ \App\Support\MediaUrl::optimized($firstGalleryRel) }}" alt="{{ $produk->nama_produk }}" width="600" height="450" loading="eager" fetchpriority="high" decoding="async">
+                    @elseif($hasMainImg)
+                        <img id="mainProductImg" src="{{ \App\Support\MediaUrl::optimized('assets/img/produk_premium/' . $produk->gambar) }}" alt="{{ $produk->nama_produk }}" width="600" height="450" loading="eager" fetchpriority="high" decoding="async">
                     @else
                         <div class="d-flex flex-column align-items-center justify-content-center text-muted" style="height:100%;">
-                            <i class="bi bi-box-seam" style="font-size: 4rem;"></i>
-                            <span class="mt-2" style="font-size: 0.85rem;">Gambar tidak tersedia</span>
+                            <i class="bi bi-box-seam" style="font-size: 3.5rem;" aria-hidden="true"></i>
+                            <span class="mt-2 font-weight-semibold" style="font-size: 0.85rem;">{{ $produk->nama_produk }}</span>
                         </div>
                     @endif
                 </div>
@@ -203,14 +164,14 @@
                     @endif
 
                     @if($toko)
-                        <a href="{{ route('premium.katalog', ['id_toko' => $toko->id_toko]) }}" class="shopee-store-badge">
+                        <a href="{{ route('premium.katalog', ['toko' => $toko->slug ?: $toko->id_toko]) }}" class="shopee-store-badge">
                             <i class="bi bi-shop"></i> {{ $toko->nama_toko }}
                         </a>
 
                         @if($toko->badges && $toko->badges->isNotEmpty())
                             @foreach($toko->badges as $b)
-                            <span class="badge p-2" data-toggle="tooltip" title="{{ $b->nama_badge }}: {{ $b->deskripsi }}" style="background: #0f172a; border: 1px solid #8b5cf6; color: #a78bfa; font-size: 0.75rem; border-radius: 6px; cursor: pointer;">
-                                <i class="bi bi-patch-check-fill text-warning mr-1"></i> {{ $b->nama_badge }}
+                            <span class="dash-badge" data-toggle="tooltip" title="{{ $b->nama_badge }}: {{ $b->deskripsi }}" style="background: #f3eeff; border: 1px solid #ddd6fe; color: #4312ad; cursor: pointer;">
+                                <i class="bi bi-patch-check-fill mr-1" aria-hidden="true"></i> {{ $b->nama_badge }}
                             </span>
                             @endforeach
                         @endif
@@ -261,6 +222,22 @@
                 <form action="{{ url('/proses_checkout_premium') }}" method="POST" id="checkout-form">
                     @csrf
                     <input type="hidden" name="id_varian" id="input_id_varian" value="">
+
+                    @if(config('features.checkout_breakdown') && $customer)
+                    <div class="my-3" id="checkout-vouchers">
+                        <label for="checkout-voucher-code" class="font-weight-bold">Kode voucher</label>
+                        <input class="form-control mb-2" id="checkout-voucher-code" name="kode_voucher" maxlength="255" autocomplete="off">
+                        <div class="font-weight-bold mb-2">Voucher tersedia</div>
+                        @forelse($checkoutVouchers as $voucher)
+                        <div class="border rounded p-2 mb-2 d-flex justify-content-between align-items-center checkout-voucher" data-minimum="{{ $voucher->minimal_transaksi }}">
+                            <span><strong>{{ $voucher->kode }}</strong><br><small class="voucher-reason text-muted">Pilih varian untuk melihat syarat</small></span>
+                            <button type="button" class="btn btn-sm btn-outline-primary voucher-use" data-code="{{ $voucher->kode }}" disabled>Pakai</button>
+                        </div>
+                        @empty
+                        <p class="text-muted">Tidak ada voucher tersedia.</p>
+                        @endforelse
+                    </div>
+                    @endif
 
                     <!-- 5. Pilihan Varian (Interactive Pill Buttons) -->
                     @forelse($produk->tipeLayanan as $tipeIndex => $tipe)
@@ -344,8 +321,8 @@
         <!-- Rating Breakdown Summary -->
         <div class="shopee-rating-box">
             <div class="row align-items-center">
-                <div class="col-lg-3 text-center mb-3 mb-lg-0 border-right">
-                    <h1 class="font-weight-bold text-dark mb-0" style="font-size: 3rem;">{{ number_format($avgRating, 1) }}</h1>
+                <div class="col-lg-3 text-center pb-4 mb-4 border-b border-gray-200 lg:pb-0 lg:mb-0 lg:border-b-0 lg:border-r">
+                    <div class="font-display font-bold text-[#111827] leading-none mb-1" style="font-size: 2.75rem;">{{ number_format($avgRating, 1) }}</div>
                     <div class="text-warning my-1" style="font-size: 1.15rem;">
                         {!! str_repeat('<i class="bi bi-star-fill"></i>', $fullStars) !!}
                         {!! $halfStar ? '<i class="bi bi-star-half"></i>' : '' !!}
@@ -427,8 +404,18 @@
 
 <!-- STICKY BOTTOM ACTION BAR UNTUK TABLET & MOBILE -->
 <div class="shopee-mobile-sticky-bar">
+    <div class="shopee-sticky-price">
+        <small>Harga Terpilih</small>
+        <strong id="mobile-sticky-price-display">
+            @if($minPrice == $maxPrice)
+                Rp {{ number_format($minPrice, 0, ',', '.') }}
+            @else
+                Rp {{ number_format($minPrice, 0, ',', '.') }}+
+            @endif
+        </strong>
+    </div>
     <button type="button" class="btn-mobile-buy" id="btn-buy-mobile" onclick="triggerMobileBuy()">
-        <i class="bi bi-bag-check-fill"></i> Beli Sekarang
+        <i class="bi bi-bag-check-fill" aria-hidden="true"></i> Beli Sekarang
     </button>
 </div>
 
@@ -456,6 +443,12 @@
     let selectedVarianStok = 0;
 
     function selectVarian(button) {
+        document.querySelectorAll('.checkout-voucher').forEach(function (item) {
+            const missing = Math.max(0, Number(item.dataset.minimum) - Number(button.dataset.harga));
+            item.style.opacity = missing > 0 ? '0.55' : '1';
+            item.querySelector('.voucher-reason').textContent = missing > 0 ? 'Kurang Rp ' + new Intl.NumberFormat('id-ID').format(missing) : 'Memenuhi minimum belanja';
+            item.querySelector('.voucher-use').disabled = missing > 0;
+        });
         document.querySelectorAll('.shopee-pill-btn').forEach(btn => {
             btn.classList.remove('shopee-pill-active');
         });
@@ -469,8 +462,12 @@
         // Update Hidden Input Form
         document.getElementById('input_id_varian').value = selectedVarianId;
 
-        // Update Dynamic Price Display
+        // Update Dynamic Price Display (Desktop & Mobile Sticky Bar)
         const priceDisplay = document.getElementById('selected-price-display');
+        const mobilePriceDisplay = document.getElementById('mobile-sticky-price-display');
+        if (mobilePriceDisplay) {
+            mobilePriceDisplay.innerText = hargaFormatted;
+        }
         if (priceDisplay) {
             priceDisplay.style.opacity = '0';
             setTimeout(function() {
@@ -483,8 +480,6 @@
         const stokBadge = document.getElementById('stok-status-badge');
         const buyDesktop = document.getElementById('btn-buy-desktop');
         const buyMobile = document.getElementById('btn-buy-mobile');
-        const cartDesktop = document.getElementById('btn-cart-desktop');
-        const cartMobile = document.getElementById('btn-cart-mobile');
 
         if (selectedVarianStok > 0) {
             if (stokBadge) {
@@ -493,8 +488,6 @@
             }
             if (buyDesktop) buyDesktop.disabled = false;
             if (buyMobile) buyMobile.disabled = false;
-            if (cartDesktop) cartDesktop.disabled = false;
-            if (cartMobile) cartMobile.disabled = false;
         } else {
             if (stokBadge) {
                 stokBadge.className = 'shopee-stock-badge bg-danger text-white';
@@ -502,8 +495,6 @@
             }
             if (buyDesktop) buyDesktop.disabled = true;
             if (buyMobile) buyMobile.disabled = true;
-            if (cartDesktop) cartDesktop.disabled = true;
-            if (cartMobile) cartMobile.disabled = true;
         }
 
         // Reset Qty input if larger than stock
@@ -614,42 +605,13 @@
         selectedVarianStok = data.stok || 0;
 
         const buyMobile = document.getElementById('btn-buy-mobile');
-        const cartMobile = document.getElementById('btn-cart-mobile');
         if (buyMobile) buyMobile.disabled = !data.is_available;
-        if (cartMobile) cartMobile.disabled = !data.is_available;
     });
 
-    // 5. Mock Add To Cart Toast
-    function addToCartMock() {
-        if (!selectedVarianId) {
-            Swal.fire({
-                title: "Pilih Varian",
-                text: "Silakan pilih varian layanan terlebih dahulu.",
-                icon: "info"
-            });
-            return;
-        }
-        if (selectedVarianStok <= 0) {
-            Swal.fire({
-                title: "Stok Habis",
-                text: "Maaf, stok untuk varian ini sedang habis.",
-                icon: "error"
-            });
-            return;
-        }
-
-        Swal.fire({
-            title: "Berhasil!",
-            text: "Produk telah ditambahkan ke keranjang Anda.",
-            icon: "success",
-            toast: true,
-            position: 'top-end',
-            showConfirmButton: false,
-            timer: 3000
-        });
-    }
-
-    // 6. Submit Form Validation
+    // 5. Submit Form Validation
+    document.querySelectorAll('.voucher-use').forEach(function (button) {
+        button.addEventListener('click', function () { document.getElementById('checkout-voucher-code').value = button.dataset.code; });
+    });
     document.getElementById('checkout-form').addEventListener('submit', function(e) {
         const isUserAuth = {{ auth()->check() ? 'true' : 'false' }};
         if (!isUserAuth) {

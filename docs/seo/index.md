@@ -6,6 +6,8 @@ Dokumen ini merupakan indeks kerja resmi optimasi mesin pencari tradisional (Goo
 - **Status Pelaksanaan:** Implemented & Verified
 - **Tanggal Audit & Rilis:** 2026-11-02
 - **Laporan Ringkasan Pengiriman:** [delivery-summary.md](delivery-summary.md)
+- **Audit Ulang (2026-11-30), mengoreksi status di bawah:** [audit-2026-11-30.md](audit-2026-11-30.md)
+- **Implementasi SEO Ecommerce (2026-11-30):** [commerce-review.md](commerce-review.md)
 - **Berkas Pengetahuan AI Publik:** [`/llms.txt`](../../public/llms.txt) & [`/llms-full.txt`](../../public/llms-full.txt)
 
 ---

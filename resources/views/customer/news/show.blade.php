@@ -19,7 +19,7 @@
 <!-- Schema.org NewsArticle Structured Data -->
 <script type="application/ld+json">
 {
-  "{{ '@context' }}": "https://schema.org",
+  "@@context": "https://schema.org",
   "@type": "NewsArticle",
   "headline": {!! json_encode($news->judul) !!},
   "image": [
@@ -49,13 +49,13 @@
 <div class="container-fluid py-2">
     <!-- Tombol Kembali -->
     <div class="mb-4">
-        <a href="{{ route('news.index') }}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-arrow-left mr-1"></i> Kembali ke Semua Berita
+        <a href="{{ route('news.index') }}" class="min-h-[44px] px-4 py-2 rounded-xl bg-white border border-gray-300 text-[#111827] hover:bg-gray-50 font-semibold text-sm inline-flex items-center gap-2 no-underline">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i> Kembali ke Semua Berita
         </a>
     </div>
 
     <!-- Artikel Card -->
-    <div class="news-detail-card p-4 p-md-5 mb-5 mx-auto" style="max-width: 960px;">
+    <div class="news-detail-card p-4 sm:p-6 md:p-8 mb-5 mx-auto" style="max-width: 960px;">
         <!-- 1. Gambar Besar di Atas -->
         @if($news->gambar)
             <img src="{{ $news->gambar_url }}" alt="{{ $news->judul }}" class="news-detail-cover shadow-sm" loading="lazy">

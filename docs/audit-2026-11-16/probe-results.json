@@ -1,0 +1,142 @@
+﻿{
+    "checkout_inactive_product_banned_store": {
+        "http": 201,
+        "order_status": "pending"
+    },
+    "catalog_numeric_product_id": 404,
+    "product_schema_vs_api_queries": {
+        "columns": [
+            "id_produk",
+            "nama_produk",
+            "deskripsi",
+            "gambar",
+            "status",
+            "created_at",
+            "updated_at",
+            "id_toko",
+            "tipe_produk"
+        ],
+        "api_lookup_sql": "select * from \"tbl_produk\" where \"id\" = ?",
+        "api_list_sql": "select * from \"tbl_produk\" order by \"id\" desc"
+    },
+    "seller_product_list": 200,
+    "seller_type_create": 422,
+    "api_digital_product_created_as_premium": {
+        "http": 201,
+        "requested_type": "digital",
+        "stored_type": "premium"
+    },
+    "seller_changes_voucher_scope": {
+        "http": 200,
+        "stored": {
+            "scope": "global",
+            "id_toko": null,
+            "kuota_terpakai": -100
+        }
+    },
+    "web_percentage_voucher_calculation": {
+        "type": "persen",
+        "expected_discount": 50000,
+        "actual_discount": 50
+    },
+    "voucher_quota_not_reserved": {
+        "quota": 1,
+        "checkout_http": [
+            201,
+            201
+        ],
+        "discounted_pending_orders": 2,
+        "recorded_usage": 0
+    },
+    "web_checkout_discount_and_quantity": {
+        "http": 302,
+        "requested_qty": 3,
+        "new_orders": 1,
+        "last_order": {
+            "harga_saat_beli": 99950,
+            "nominal_diskon": 50
+        }
+    },
+    "must_change_password_mass_assignment": {
+        "after_fill": true,
+        "fillable": false
+    },
+    "news_html_sanitizer": [
+        {
+            "input": "<a href=javascript:alert(1)>click</a>",
+            "output": "<a href=javascript:alert(1)>click</a>"
+        },
+        {
+            "input": "<a href=\"java&#x73;cript:alert(1)\">click</a>",
+            "output": "<a href=\"java&#x73;cript:alert(1)\">click</a>"
+        },
+        {
+            "input": "<img src=x onerror=alert(1)>",
+            "output": "<img src=x>"
+        }
+    ],
+    "public_store_serialization": {
+        "id_toko": 1,
+        "user_id": 1,
+        "nama_toko": "Synthetic Store",
+        "status": "nonaktif",
+        "is_banned": 1,
+        "saldo": 123456,
+        "telegram_chat_id": "987654321",
+        "created_at": null,
+        "updated_at": null
+    },
+    "profile_api_name_update": {
+        "expected": "Changed",
+        "actual": "Buyer"
+    },
+    "stored_xss_inline_event": {
+        "html": "<button onclick=\"show('&#039;);alert(1);//')\">Detail</button>",
+        "browser_decoded_attribute": "<button onclick=\"show('');alert(1);//')\">Detail</button>"
+    },
+    "late_payment_exposes_reallocated_stock": {
+        "order_status": "success",
+        "stock_owner": 101,
+        "credentials_response": {
+            "status": "success",
+            "message": "Kredensial akun berhasil diambil",
+            "data": {
+                "order_id": "AUDIT-LATE",
+                "email_username": "other@example.test",
+                "password": "SYNTHETIC_OTHER_BUYER_SECRET",
+                "catatan": null
+            }
+        }
+    },
+    "stale_failed_callback_releases_other_order_stock": {
+        "old_order_status": "expired",
+        "other_orders_stock": {
+            "status": "tersedia",
+            "id_pembelian": null
+        }
+    },
+    "midtrans_runtime_mode": {
+        "is_production": false
+    },
+    "successful_order_can_be_downgraded": {
+        "was": "success",
+        "now": "expired"
+    },
+    "webpush_internal_https_url_validation": {
+        "https_loopback_accepted": true
+    },
+    "tripay_valid_callback_with_customer_fee": {
+        "order_price": 100000,
+        "customer_fee": 2000,
+        "total_paid": 102000,
+        "http": 400,
+        "body": {
+            "success": false,
+            "message": "Amount mismatch"
+        }
+    },
+    "midtrans_empty_key_forged_callback": {
+        "http": 200,
+        "mark_success_called": true
+    }
+}

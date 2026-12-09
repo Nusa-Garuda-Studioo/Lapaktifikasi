@@ -25,7 +25,7 @@
 @push('schema')
 <script type="application/ld+json">
 {
-  "{{ '@context' }}": "https://schema.org",
+  "@@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Daftar Jadi Seller Resmi - {{ $siteName }}",
   "url": "{{ $canonicalUrl }}",
@@ -100,7 +100,7 @@
             @foreach($mitras as $mitra)
                 <div class="mitra-item">
                     @if($mitra->image_path && file_exists(public_path($mitra->image_path)))
-                        <img src="{{ asset($mitra->image_path) }}" alt="{{ $mitra->name }}">
+                        <img src="{{ \App\Support\MediaUrl::optimized($mitra->image_path) }}" alt="{{ $mitra->name }}" width="110" height="34" loading="lazy" decoding="async">
                     @else
                         <i class="bi bi-building-check text-primary" style="font-size: 1.4rem;"></i>
                     @endif
@@ -240,36 +240,36 @@
             </div>
             <div class="faq-accordion reveal">
                 <div class="faq-item">
-                    <button class="faq-question" onclick="toggleFaq(this)">
+                    <button type="button" class="faq-question" aria-expanded="false" onclick="toggleFaq(this)">
                         <span>Berapa biaya pendaftaran menjadi seller di {{ $siteName }}?</span>
-                        <i class="bi bi-chevron-down"></i>
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
                     </button>
                     <div class="faq-answer">
                         Pendaftaran seller 100% gratis tanpa biaya formulir ataupun sewa bulanan. Anda bahkan menikmati gratis potongan komisi pada bulan pertama Anda bergabung.
                     </div>
                 </div>
                 <div class="faq-item">
-                    <button class="faq-question" onclick="toggleFaq(this)">
+                    <button type="button" class="faq-question" aria-expanded="false" onclick="toggleFaq(this)">
                         <span>Produk apa saja yang dapat saya jual di sini?</span>
-                        <i class="bi bi-chevron-down"></i>
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
                     </button>
                     <div class="faq-answer">
                         Anda dapat menjual akun premium (seperti streaming, tools produktivitas, lisensi software, edukasi) serta produk file digital (source code project, template website, e-book, modul edukasi, dan aset grafis).
                     </div>
                 </div>
                 <div class="faq-item">
-                    <button class="faq-question" onclick="toggleFaq(this)">
+                    <button type="button" class="faq-question" aria-expanded="false" onclick="toggleFaq(this)">
                         <span>Bagaimana cara mencairkan saldo hasil penjualan?</span>
-                        <i class="bi bi-chevron-down"></i>
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
                     </button>
                     <div class="faq-answer">
-                        Seluruh dana transaksi diverifikasi otomatis oleh Payment Gateway. Saldo penjualan di dashboard seller Anda dapat ditarik (*withdraw*) langsung ke rekening bank atau dompet digital Anda kapan saja sesuai jam operasional pencairan.
+                        Seluruh dana transaksi diverifikasi otomatis oleh Payment Gateway. Saldo penjualan di dashboard seller Anda dapat ditarik (withdraw) langsung ke rekening bank atau dompet digital Anda kapan saja sesuai jam operasional pencairan.
                     </div>
                 </div>
                 <div class="faq-item">
-                    <button class="faq-question" onclick="toggleFaq(this)">
+                    <button type="button" class="faq-question" aria-expanded="false" onclick="toggleFaq(this)">
                         <span>Berapa lama proses verifikasi hingga toko saya aktif?</span>
-                        <i class="bi bi-chevron-down"></i>
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
                     </button>
                     <div class="faq-answer">
                         Setelah Anda menghubungi admin via WhatsApp atau Email dan menyampaikan katalog produk Anda, akun seller dan toko digital Anda akan diverifikasi dan siap beroperasi dalam kurun waktu kurang dari 24 jam.

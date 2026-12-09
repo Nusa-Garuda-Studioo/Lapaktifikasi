@@ -342,7 +342,7 @@ class CustomerPremiumController extends ApiController
     {
         $userId = $request->user()->id;
         $perPage = (int) $request->input('per_page', 10);
-        $laporan = Laporan::where('user_id', $userId)->orderBy('created_at', 'desc')->paginate($perPage);
+        $laporan = app(\App\Services\Laporan\TicketAccess::class)->scope(Laporan::query(), $request->user())->orderBy('created_at', 'desc')->paginate($perPage);
 
         return $this->sendResponse($laporan, 'Daftar laporan berhasil diambil');
     }

@@ -1,126 +1,127 @@
+@php
+    $siteName = isset($websiteSettings) && $websiteSettings->site_name ? $websiteSettings->site_name : 'Lapaktifikasi';
+@endphp
 <div class="flex flex-col justify-between h-full">
     <div>
-        <!-- Sidebar Brand Logo Header -->
-        <div class="logo flex flex-row items-center justify-start gap-x-2 mb-8 px-2">
-            <a href="{{ route('premium.katalog') }}" class="flex items-center gap-x-2">
+        @if(empty($hideBrandHeader))
+        <div class="logo flex flex-row items-center justify-start gap-x-2 mb-6 px-2">
+            <a href="{{ route('premium.katalog') }}" class="flex items-center gap-x-2 no-underline">
                 @if(isset($websiteSettings) && $websiteSettings->logo_path)
-                    <img src="{{ asset($websiteSettings->logo_path) }}" alt="{{ $websiteSettings->site_name }}" class="h-10 max-w-[200px] w-auto object-contain">
+                    <img src="{{ \App\Support\MediaUrl::optimized($websiteSettings->logo_path) }}" alt="{{ $siteName }}" width="140" height="36" class="h-9 max-w-[190px] w-auto object-contain">
                 @else
-                    <svg id="logo-85" width="36" height="36" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path class="ccustom" fill-rule="evenodd" clip-rule="evenodd"
-                            d="M10 0C15.5228 0 20 4.47715 20 10V0H30C35.5228 0 40 4.47715 40 10C40 15.5228 35.5228 20 30 20C35.5228 20 40 24.4772 40 30C40 32.7423 38.8961 35.2268 37.1085 37.0334L37.0711 37.0711L37.0379 37.1041C35.2309 38.8943 32.7446 40 30 40C27.2741 40 24.8029 38.9093 22.999 37.1405C22.9756 37.1175 22.9522 37.0943 22.9289 37.0711C22.907 37.0492 22.8852 37.0272 22.8635 37.0051C21.0924 35.2009 20 32.728 20 30C20 35.5228 15.5228 40 10 40C4.47715 40 0 35.5228 0 30V20H10C4.47715 20 0 15.5228 0 10C0 4.47715 4.47715 0 10 0ZM18 10C18 14.4183 14.4183 18 10 18V2C14.4183 2 18 5.58172 18 10ZM38 30C38 25.5817 34.4183 22 30 22C25.5817 22 22 25.5817 22 30H38ZM2 22V30C2 34.4183 5.58172 38 10 38C14.4183 38 18 34.4183 18 30V22H2ZM22 18V2L30 2C34.4183 2 38 5.58172 38 10C38 14.4183 34.4183 18 30 18H22Z"
-                            fill="#5417D7"></path>
-                    </svg>
-                    <h2 class="font-bold text-xl text-indigo-950 mb-0 truncate">
-                        {{ isset($websiteSettings) ? $websiteSettings->site_name : 'Lapaktifikasi' }}
-                    </h2>
+                    <span class="w-9 h-9 rounded-xl bg-[#111827] text-white font-display font-bold flex items-center justify-center">L</span>
+                    <span class="font-display font-bold text-lg text-[#111827] truncate">{{ $siteName }}</span>
                 @endif
             </a>
         </div>
+        @endif
 
-        <div class="flex flex-col gap-y-7">
+        <div class="flex flex-col gap-y-5">
             <!-- GENERAL SECTION -->
-            <div class="flex flex-col gap-y-3">
-                <h6 class="sidebar-section-title">GENERAL</h6>
+            <div>
+                <h6 class="sidebar-section-title">Jelajahi</h6>
                 <ul class="sidebar-menu-list">
-                    <li class="sidebar-menu-item @if(Request::path() == 'premium/katalog' || Request::path() == 'katalog' || Request::path() == '/') active @endif">
+                    <li class="sidebar-menu-item @if(Request::path() == 'premium/katalog' || Request::path() == 'katalog' || Request::segment(1) == 'produk' || request()->is('toko/*/produk/*')) active @endif">
                         <a href="{{ route('premium.katalog') }}">
-                            <i class="bi bi-grid text-lg"></i>
-                            Katalog Produk
+                            <i class="bi bi-grid text-base" aria-hidden="true"></i>
+                            <span>Katalog Produk</span>
                         </a>
                     </li>
-                    <li class="sidebar-menu-item @if(Request::path() == 'daftar_toko' || Request::segment(1) == 'toko') active @endif">
+                    <li class="sidebar-menu-item @if(Request::path() == 'daftar_toko' || (Request::segment(1) == 'toko' && !request()->is('toko/*/produk/*'))) active @endif">
                         <a href="{{ url('/daftar_toko') }}">
-                            <i class="bi bi-shop text-lg"></i>
-                            Daftar Toko
+                            <i class="bi bi-shop text-base" aria-hidden="true"></i>
+                            <span>Daftar Toko</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item @if(request()->routeIs('news.*')) active @endif">
                         <a href="{{ route('news.index') }}">
-                            <i class="bi bi-newspaper text-lg"></i>
-                            Berita & Info
+                            <i class="bi bi-newspaper text-base" aria-hidden="true"></i>
+                            <span>Berita &amp; Info</span>
                         </a>
                     </li>
                 </ul>
             </div>
 
             @auth
-            <!-- AKUN & TRANSAKSI SECTION -->
-            <div class="flex flex-col gap-y-3">
-                <h6 class="sidebar-section-title">AKUN & TRANSAKSI</h6>
+            <div>
+                <h6 class="sidebar-section-title">Akun &amp; Transaksi</h6>
                 <ul class="sidebar-menu-list">
                     <li class="sidebar-menu-item @if(Request::path() == 'premium/riwayat') active @endif">
                         <a href="{{ route('premium.riwayat') }}">
-                            <i class="bi bi-receipt text-lg"></i>
-                            Riwayat Pembelian
+                            <i class="bi bi-receipt text-base" aria-hidden="true"></i>
+                            <span>Riwayat Pembelian</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item @if(Request::path() == 'premium/member') active @endif">
                         <a href="{{ route('premium.member') }}">
-                            <i class="bi bi-award text-lg"></i>
-                            Level Saya
+                            <i class="bi bi-award text-base" aria-hidden="true"></i>
+                            <span>Level Saya</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item @if(Request::path() == 'premium/referral') active @endif">
                         <a href="{{ route('premium.referral') }}">
-                            <i class="bi bi-people text-lg"></i>
-                            Ajak Teman
+                            <i class="bi bi-people text-base" aria-hidden="true"></i>
+                            <span>Ajak Teman</span>
                         </a>
                     </li>
-                    <li class="sidebar-menu-item @if(Request::path() == 'premium/laporan') active @endif">
+                    <li class="sidebar-menu-item @if(Request::segment(1) == 'premium' && Request::segment(2) == 'laporan') active @endif">
                         <a href="{{ route('customer.laporan') }}">
-                            <i class="bi bi-chat-left-text text-lg"></i>
-                            Laporan Masalah
+                            <i class="bi bi-chat-left-text text-base" aria-hidden="true"></i>
+                            <span>Laporan Masalah</span>
                         </a>
                     </li>
                 </ul>
             </div>
 
-            <!-- PENGATURAN SECTION -->
-            <div class="flex flex-col gap-y-3">
-                <h6 class="sidebar-section-title">PENGATURAN</h6>
+            <div>
+                <h6 class="sidebar-section-title">Pengaturan</h6>
                 <ul class="sidebar-menu-list">
+                    <li class="sidebar-menu-item @if(Request::segment(1) == 'profile_customer') active @endif">
+                        <a href="{{ url('/profile_customer/' . Auth::id()) }}">
+                            <i class="bi bi-person text-base" aria-hidden="true"></i>
+                            <span>Profil Saya</span>
+                        </a>
+                    </li>
                     <li class="sidebar-menu-item @if(Request::path() == 'ganti_password') active @endif">
                         <a href="{{ url('ganti_password') }}">
-                            <i class="bi bi-key text-lg"></i>
-                            Ganti Password
+                            <i class="bi bi-key text-base" aria-hidden="true"></i>
+                            <span>Ganti Password</span>
                         </a>
                     </li>
                 </ul>
             </div>
             @else
-            <!-- MITRA & AKUN SECTION (GUEST) -->
-            <div class="flex flex-col gap-y-3">
-                <h6 class="sidebar-section-title">GABUNG & MITRA</h6>
+            <div>
+                <h6 class="sidebar-section-title">Gabung &amp; Mitra</h6>
                 <ul class="sidebar-menu-list">
-                    <li class="sidebar-menu-item @if(Request::path() == 'daftar_seller') active @endif">
+                    <li class="sidebar-menu-item @if(request()->routeIs('daftar.seller')) active @endif">
                         <a href="{{ route('daftar.seller') }}">
-                            <i class="bi bi-briefcase text-lg"></i>
-                            Jadi Seller
+                            <i class="bi bi-briefcase text-base" aria-hidden="true"></i>
+                            <span>Jadi Seller</span>
                         </a>
                     </li>
-                    <li class="sidebar-menu-item @if(Request::path() == 'join_partner') active @endif">
+                    <li class="sidebar-menu-item @if(request()->routeIs('join.partner')) active @endif">
                         <a href="{{ route('join.partner') }}">
-                            <i class="bi bi-handshake text-lg"></i>
-                            Join Partner
+                            <i class="bi bi-building-add text-base" aria-hidden="true"></i>
+                            <span>Join Partner</span>
                         </a>
                     </li>
                 </ul>
             </div>
 
-            <div class="flex flex-col gap-y-3">
-                <h6 class="sidebar-section-title">AKUN</h6>
+            <div>
+                <h6 class="sidebar-section-title">Akun</h6>
                 <ul class="sidebar-menu-list">
                     <li class="sidebar-menu-item">
                         <a href="{{ url('/login') }}">
-                            <i class="bi bi-box-arrow-in-right text-lg"></i>
-                            Masuk
+                            <i class="bi bi-box-arrow-in-right text-base" aria-hidden="true"></i>
+                            <span>Masuk</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item">
                         <a href="{{ url('/pendaftaran') }}">
-                            <i class="bi bi-person-plus text-lg"></i>
-                            Daftar Akun
+                            <i class="bi bi-person-plus text-base" aria-hidden="true"></i>
+                            <span>Daftar Akun</span>
                         </a>
                     </li>
                 </ul>

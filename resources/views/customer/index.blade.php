@@ -1,144 +1,103 @@
 @extends('layout')
 
-@section('title', 'Profile')
+@section('title', 'Profil Saya')
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/pages/customer-dashboard.css') }}">
-    <style>
-        .telegram-badge-status {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 6px 14px;
-            border-radius: 9999px;
-            font-size: 0.8rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-        .telegram-badge-connected {
-            background-color: #dcfce7;
-            color: #166534;
-            border: 1px solid #86efac;
-        }
-        .telegram-badge-blocked {
-            background-color: #fee2e2;
-            color: #991b1b;
-            border: 1px solid #fca5a5;
-        }
-        .telegram-badge-unlinked {
-            background-color: #f3f4f6;
-            color: #374151;
-            border: 1px solid #d1d5db;
-        }
-        .telegram-channel-card {
-            border: 1px solid #e5e7eb;
-            border-radius: 12px;
-            padding: 14px 16px;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-        .telegram-channel-card:hover {
-            border-color: #000000;
-            background-color: #fafafa;
-        }
-        .telegram-channel-card input[type="radio"]:checked + .channel-info {
-            font-weight: 700;
-        }
-    </style>
 @endpush
 
 @section('content')
 
     @if($success = Session::get('success'))
         <script>
-            const Toast = Swal.mixin({
-                toast: true,
-                position: "top-end",
-                showConfirmButton: false,
-                timer: 3000,
-                timerProgressBar: true,
-                didOpen: (toast) => {
-                    toast.onmouseenter = Swal.stopTimer;
-                    toast.onmouseleave = Swal.resumeTimer;
+            document.addEventListener('DOMContentLoaded', function() {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        toast: true,
+                        position: "top-end",
+                        showConfirmButton: false,
+                        timer: 3000,
+                        timerProgressBar: true,
+                        icon: "success",
+                        title: @json($success)
+                    });
                 }
             });
-
-            Toast.fire({
-                icon: "success",
-                title: "{{ $success }}"
-            });
         </script>
-
     @elseif($error = Session::get('error'))
         <script>
-            const Toast = Swal.mixin({
-                toast: true,
-                position: "top-end",
-                showConfirmButton: false,
-                timer: 3000,
-                timerProgressBar: true,
-                didOpen: (toast) => {
-                    toast.onmouseenter = Swal.stopTimer;
-                    toast.onmouseleave = Swal.resumeTimer;
+            document.addEventListener('DOMContentLoaded', function() {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        toast: true,
+                        position: "top-end",
+                        showConfirmButton: false,
+                        timer: 3000,
+                        timerProgressBar: true,
+                        icon: "error",
+                        title: @json($error)
+                    });
                 }
-            });
-
-            Toast.fire({
-                icon: "error",
-                title: "{{ $error }}"
             });
         </script>
-
     @elseif($warning = Session::get('warning'))
         <script>
-            const Toast = Swal.mixin({
-                toast: true,
-                position: "top-end",
-                showConfirmButton: false,
-                timer: 3000,
-                timerProgressBar: true,
-                didOpen: (toast) => {
-                    toast.onmouseenter = Swal.stopTimer;
-                    toast.onmouseleave = Swal.resumeTimer;
+            document.addEventListener('DOMContentLoaded', function() {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        toast: true,
+                        position: "top-end",
+                        showConfirmButton: false,
+                        timer: 3000,
+                        timerProgressBar: true,
+                        icon: "warning",
+                        title: @json($warning)
+                    });
                 }
-            });
-
-            Toast.fire({
-                icon: "warning",
-                title: "{{ $warning }}"
             });
         </script>
     @endif
 
     @if($errors->any())
         <script>
-            Swal.fire({
-                icon: "error",
-                title: "Gagal Mengubah Profil",
-                html: {!! json_encode(implode('<br>', array_map('e', $errors->all()))) !!}
+            document.addEventListener('DOMContentLoaded', function() {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        icon: "error",
+                        title: "Gagal Mengubah Profil",
+                        html: {!! json_encode(implode('<br>', array_map('e', $errors->all()))) !!}
+                    });
+                }
             });
         </script>
     @endif
 
+    @php
+        $avatarFile = $user->profile_picture ?: session('profile_picture');
+        $displayName = Auth::user()->name == '' ? 'User Baru' : $user->name;
+        $initials = strtoupper(mb_substr(trim($displayName), 0, 2));
+    @endphp
+
     <div class="profile-container">
-        <h4 class="profile-header-title">Profil Anda</h4>
-        
+        <h1 class="profile-header-title">Profil Anda</h1>
+
         <div class="profile-grid">
             <!-- Left Card: Visual profile -->
             <div class="mono-card text-center">
                 <div class="profile-avatar-wrapper">
-                    <img class="profile-avatar-img" 
-                         src="{{ $user->profile_picture ? asset('assets/img/avatar/' . $user->profile_picture) : asset('assets/img/avatar/' . session('profile_picture')) }}" 
-                         alt="avatar">
+                    @if($avatarFile && file_exists(public_path('assets/img/avatar/' . $avatarFile)))
+                        <img class="profile-avatar-img"
+                             src="{{ \App\Support\MediaUrl::optimized('assets/img/avatar/' . $avatarFile) }}"
+                             alt="Foto profil {{ $displayName }}"
+                             width="104" height="104">
+                    @else
+                        <div class="profile-avatar-fallback" aria-hidden="true">{{ $initials }}</div>
+                    @endif
                 </div>
-                
-                <h3 class="profile-user-name">{{ (Auth::user()->name == '' ? 'User Baru' : $user->name) }}</h3>
+
+                <h2 class="profile-user-name">{{ $displayName }}</h2>
                 <p class="profile-user-email">{{ $user->email }}</p>
-                
+
                 <span class="profile-badge">
                     @if(Auth::user()->role_id == 1)
                         Administrator
@@ -148,7 +107,7 @@
                         Customer
                     @endif
                 </span>
-                
+
                 <div class="profile-meta-list">
                     <div class="profile-meta-item">
                         <span class="profile-meta-label">ID Akun</span>
@@ -162,28 +121,23 @@
                         <span class="profile-meta-label">Telegram</span>
                         <span class="profile-meta-value">
                             @if($user->hasTelegram())
-                                <span class="text-success font-weight-bold"><i class="bi bi-check-circle-fill"></i> Terhubung</span>
+                                <span style="color: #15803d;"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Terhubung</span>
                             @elseif($user->telegram_blocked_at)
-                                <span class="text-danger font-weight-bold"><i class="bi bi-x-circle-fill"></i> Diblokir</span>
+                                <span style="color: #b91c1c;"><i class="bi bi-x-circle-fill" aria-hidden="true"></i> Diblokir</span>
                             @else
                                 <span class="text-muted">Belum Taut</span>
                             @endif
                         </span>
                     </div>
                 </div>
-                
-                <div class="profile-meta-barcode">
-                    <div>||| | |||| | || ||| ||</div>
-                    <div style="font-size: 0.5rem; margin-top: 4px;">LAPAKTIFIKASI-MEMBER</div>
-                </div>
             </div>
-            
+
             <!-- Right Column: Settings + Telegram -->
-            <div class="d-flex flex-column gap-4" style="display: flex; flex-direction: column; gap: 24px;">
+            <div class="d-flex flex-column" style="gap: 20px;">
                 <!-- Card 1: Pengaturan Profil -->
                 <div class="mono-card">
-                    <h4 class="form-title">Pengaturan Profil</h4>
-                    
+                    <h2 class="form-title">Pengaturan Profil</h2>
+
                     <form method="post" action="{{ url('update_profile') }}">
                         @csrf
 
@@ -191,20 +145,20 @@
                             @foreach($user->customer as $item)
                                 <!-- Name Field -->
                                 <div class="mono-form-group">
-                                    <label class="mono-form-label">Nama Lengkap</label>
+                                    <label class="mono-form-label" for="profile_name">Nama Lengkap</label>
                                     <div class="mono-input-wrapper">
-                                        <input type="text" class="mono-input @error('name') is-invalid @enderror" name="name" autocomplete="off"
+                                        <input type="text" id="profile_name" class="mono-input @error('name') is-invalid @enderror" name="name" autocomplete="name"
                                             placeholder="Nama Lengkap Anda" value="{{ old('name', (Auth::user()->name == '' ? '' : $user->name)) }}">
-                                        <i class="bi bi-person-fill mono-input-icon"></i>
+                                        <i class="bi bi-person-fill mono-input-icon" aria-hidden="true"></i>
                                     </div>
                                     @error('name')
                                         <div class="text-danger small mt-1">
-                                            <i class="bi bi-exclamation-circle-fill mr-1"></i> {{ $message }}
+                                            <i class="bi bi-exclamation-circle-fill mr-1" aria-hidden="true"></i> {{ $message }}
                                         </div>
                                     @enderror
                                     @if($user->name == '' && !$errors->has('name'))
                                         <div class="mono-warning">
-                                            <i class="bi bi-exclamation-circle-fill"></i>
+                                            <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i>
                                             <span>Isi nama lengkap Anda (Wajib).</span>
                                         </div>
                                     @endif
@@ -212,62 +166,66 @@
 
                                 <!-- Email Field (Readonly) -->
                                 <div class="mono-form-group">
-                                    <label class="mono-form-label">Alamat Email</label>
+                                    <label class="mono-form-label" for="profile_email">Alamat Email</label>
                                     <div class="mono-input-wrapper">
-                                        <input type="email" class="mono-input" placeholder="Email" name="email" autocomplete="off"
+                                        <input type="email" id="profile_email" class="mono-input" placeholder="Email" name="email" autocomplete="email"
                                             value="{{ $user->email }}" readonly>
-                                        <i class="bi bi-envelope-at-fill mono-input-icon"></i>
+                                        <i class="bi bi-envelope-at-fill mono-input-icon" aria-hidden="true"></i>
                                     </div>
                                 </div>
 
                                 <!-- Phone Number Field -->
                                 <div class="mono-form-group">
-                                    <label class="mono-form-label">Nomor Telepon</label>
+                                    <label class="mono-form-label" for="profile_phone">Nomor Telepon / WhatsApp</label>
                                     <div class="mono-input-wrapper">
-                                        <input type="text" class="mono-input @error('nomor_telepon') is-invalid @enderror" placeholder="Nomor Telepon Anda" name="nomor_telepon"
-                                            autocomplete="off"
+                                        <input type="tel" id="profile_phone" class="mono-input @error('nomor_telepon') is-invalid @enderror" placeholder="Contoh: 081234567890" name="nomor_telepon"
+                                            autocomplete="tel"
                                             value="{{ old('nomor_telepon', ($item->nomor_telepon == '' ? '' : $item->nomor_telepon)) }}">
-                                        <i class="bi bi-telephone-fill mono-input-icon"></i>
+                                        <i class="bi bi-telephone-fill mono-input-icon" aria-hidden="true"></i>
                                     </div>
                                     @error('nomor_telepon')
                                         <div class="text-danger small mt-1">
-                                            <i class="bi bi-exclamation-circle-fill mr-1"></i> {{ $message }}
+                                            <i class="bi bi-exclamation-circle-fill mr-1" aria-hidden="true"></i> {{ $message }}
                                         </div>
                                     @enderror
                                     @if($item->nomor_telepon == '' && !$errors->has('nomor_telepon'))
                                         <div class="mono-warning">
-                                            <i class="bi bi-exclamation-circle-fill"></i>
-                                            <span>Isi nomor telepon agar admin bisa menghubungi Anda dengan mudah jika terjadi kendala pembayaran (Wajib).</span>
+                                            <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i>
+                                            <span>Isi nomor telepon agar admin dapat menghubungi Anda jika terjadi kendala pembayaran (Wajib).</span>
                                         </div>
                                     @endif
                                 </div>
 
                                 <!-- Submit Button -->
                                 <div class="btn-wrapper">
-                                    <button type="submit" name="simpan" class="mono-btn-primary">Simpan Perubahan</button>
+                                    <button type="submit" name="simpan" class="mono-btn-primary">
+                                        <i class="bi bi-check2-circle" aria-hidden="true"></i> Simpan Perubahan
+                                    </button>
                                 </div>
                             @endforeach
                         @else
                             <!-- Fallback for Admin or users without customer record -->
                             <div class="mono-form-group">
-                                <label class="mono-form-label">Nama Lengkap</label>
+                                <label class="mono-form-label" for="profile_name_fallback">Nama Lengkap</label>
                                 <div class="mono-input-wrapper">
-                                    <input type="text" class="mono-input" name="name" autocomplete="off"
+                                    <input type="text" id="profile_name_fallback" class="mono-input" name="name" autocomplete="name"
                                         placeholder="Nama Lengkap Anda" value="{{ $user->name }}">
-                                    <i class="bi bi-person-fill mono-input-icon"></i>
+                                    <i class="bi bi-person-fill mono-input-icon" aria-hidden="true"></i>
                                 </div>
                             </div>
 
                             <div class="mono-form-group">
-                                <label class="mono-form-label">Alamat Email</label>
+                                <label class="mono-form-label" for="profile_email_fallback">Alamat Email</label>
                                 <div class="mono-input-wrapper">
-                                    <input type="email" class="mono-input" placeholder="Email" name="email" value="{{ $user->email }}" readonly>
-                                    <i class="bi bi-envelope-at-fill mono-input-icon"></i>
+                                    <input type="email" id="profile_email_fallback" class="mono-input" placeholder="Email" name="email" value="{{ $user->email }}" readonly>
+                                    <i class="bi bi-envelope-at-fill mono-input-icon" aria-hidden="true"></i>
                                 </div>
                             </div>
 
                             <div class="btn-wrapper">
-                                <button type="submit" name="simpan" class="mono-btn-primary">Simpan Perubahan</button>
+                                <button type="submit" name="simpan" class="mono-btn-primary">
+                                    <i class="bi bi-check2-circle" aria-hidden="true"></i> Simpan Perubahan
+                                </button>
                             </div>
                         @endif
                     </form>
@@ -275,12 +233,12 @@
 
                 <!-- Card 2: Hubungkan Telegram Customer -->
                 @if(!$user->isSeller() && !$user->isAdmin())
-                    <x-telegram-link-card 
-                        :user="$user" 
-                        role="customer" 
-                        card-id="telegram-section" 
-                        wrapper-class="mono-card" 
-                        :show-channel-preference="true" 
+                    <x-telegram-link-card
+                        :user="$user"
+                        role="customer"
+                        card-id="telegram-section"
+                        wrapper-class="mono-card"
+                        :show-channel-preference="true"
                     />
                 @endif
             </div>

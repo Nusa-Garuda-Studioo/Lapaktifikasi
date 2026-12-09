@@ -1,0 +1,23 @@
+{
+    "command": "php vendor/phpunit/phpunit/phpunit --no-progress",
+    "php": "8.4.10",
+    "phpunit": "11.5.57",
+    "database": "SQLite :memory:",
+    "tests": 117,
+    "assertions": 155,
+    "errors": 59,
+    "failures": 2,
+    "risky_tests": 6,
+    "error_causes": {
+        "missing_users_table": 54,
+        "missing_telegram_sessions_table": 1,
+        "missing_telegram_updates_table": 3,
+        "mockery_sendMessage_expectation": 1
+    },
+    "failed_tests": [
+        "TelegramWebhookTest::test_webhook_accepts_valid_secret_and_dispatches_job",
+        "TelegramWebhookTest::test_duplicate_update_id_is_only_processed_once"
+    ],
+    "failure_cause": "Expected HTTP 200, got HTTP 500 because tbl_telegram_updates is missing in test database.",
+    "verification": "Repeated with --no-output --log-junit .phpunit.cache/audit-2026-11-16.xml; counts unchanged."
+}

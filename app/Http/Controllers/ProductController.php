@@ -490,6 +490,6 @@ class ProductController extends Controller
         }
 
         // Delegate ke premium catalog dengan filter toko
-        return redirect()->route('premium.katalog', ['toko' => $toko->slug ?? $toko->id_toko]);
+        return redirect()->route('premium.katalog', ['toko' => $toko->slug ?: $toko->id_toko], 301);
     }
 }

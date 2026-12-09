@@ -39,6 +39,25 @@ class TriPayGateway implements PaymentGatewayInterface
         return hash_hmac('sha256', $this->merchantCode . $merchantRef . $amount, $this->privateKey);
     }
 
+    public function calculateCustomerFee(string $channel, int $amount): ?int
+    {
+        $response = Http::withToken($this->apiKey)->timeout(6)->connectTimeout(3)
+            ->get($this->baseUrl . 'merchant/fee-calculator', ['code' => $channel, 'amount' => $amount]);
+        if (!$response->successful() || !$response->json('success')) {
+            return null;
+        }
+        $items = $response->json('data');
+        if (!is_array($items)) {
+            return null;
+        }
+        foreach ($items as $item) {
+            if (($item['code'] ?? null) === $channel && isset($item['total_fee']['customer']) && is_numeric($item['total_fee']['customer']) && $item['total_fee']['customer'] >= 0) {
+                return (int) $item['total_fee']['customer'];
+            }
+        }
+        return null;
+    }
+
     /**
      * Fetch active payment channels from TriPay with caching.
      */

@@ -22,6 +22,25 @@ class Produk extends Model
         'id_toko',
     ];
 
+    /** Produk yang boleh tampil di halaman publik: aktif dan tokonya tidak dibanned. */
+    public function scopePublik($query)
+    {
+        return $query->whereIn('status', ['aktif', 'active'])
+            ->whereDoesntHave('toko', fn ($toko) => $toko->where('is_banned', true));
+    }
+
+    /** Satu-satunya URL kanonik produk (kartu, sitemap, schema, redirect). */
+    public function getUrlPublikAttribute(): string
+    {
+        $toko = $this->toko;
+        $storeSlug = $toko?->slug ?: \Illuminate\Support\Str::slug($toko->nama_toko ?? 'toko') . '-' . ($this->id_toko ?? 1);
+
+        return route('toko.produk.detail', [
+            'store_slug' => $storeSlug,
+            'product_slug' => ltrim(\Illuminate\Support\Str::slug($this->nama_produk) . '-' . $this->id_produk, '-'),
+        ]);
+    }
+
     public function tipeLayanan()
     {
         return $this->hasMany(TipeLayanan::class, 'id_produk', 'id_produk');

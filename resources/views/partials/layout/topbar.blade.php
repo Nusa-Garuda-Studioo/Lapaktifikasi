@@ -1,42 +1,67 @@
-<div class="w-full dash-navbar bg-white py-3 px-4 sm:px-7 border-b border-gray-100 shadow-sm">
-    <div class="flex flex-row justify-between items-center gap-2 sm:gap-3">
-        <!-- Hamburger Menu Toggle Button (< lg) -->
-        <button type="button" id="topbar-hamburger-toggle" aria-label="Buka Menu Navigasi"
-            class="lg:hidden flex items-center justify-center p-2 rounded-xl bg-gray-100 hover:bg-violet-50 text-indigo-950 hover:text-violet-700 transition-colors border border-gray-200 focus:outline-none flex-shrink-0">
-            <i class="bi bi-list text-2xl leading-none"></i>
-        </button>
+@php
+    $siteName = isset($websiteSettings) && $websiteSettings->site_name ? $websiteSettings->site_name : 'Lapaktifikasi';
+    $userName = Auth::check() ? (Auth::user()->name ?: Auth::user()->email) : '';
+    $userInitial = Auth::check() ? strtoupper(mb_substr(trim($userName), 0, 1)) : '';
+    $avatarFile = session('profile_picture');
+    $avatarExists = $avatarFile && file_exists(public_path('assets/img/avatar/' . $avatarFile));
+    $homeUrl = url('/');
+    if (Auth::check()) {
+        if (Auth::user()->role_id == \App\Enums\Role::ADMIN->value) {
+            $homeUrl = url('/dashboard');
+        } elseif (Auth::user()->role_id == \App\Enums\Role::SELLER->value) {
+            $homeUrl = url('/seller/dashboard');
+        } else {
+            $homeUrl = route('premium.katalog');
+        }
+    }
+@endphp
 
-        <!-- Search bar (Collapsible/Flexible on mobile) -->
-        <div class="relative flex-1 max-w-[450px]">
-            <form action="{{ route('premium.katalog') }}" method="GET">
+<header class="dash-navbar">
+    <div class="dash-topbar-inner">
+        <!-- Mobile Brand Logo & Discoverable Menu Trigger (< 1024px) -->
+        <div class="flex items-center gap-1.5 sm:gap-2 lg:hidden min-w-0">
+            <button type="button" id="topbar-hamburger-toggle" data-drawer-open aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="mobile-drawer" class="mobile-menu-trigger">
+                <i class="bi bi-list text-lg leading-none" aria-hidden="true"></i>
+                <span>Menu</span>
+            </button>
+            <a href="{{ $homeUrl }}" class="flex items-center gap-1.5 min-w-0 no-underline">
+                @if(isset($websiteSettings) && $websiteSettings->logo_path && \App\Support\MediaUrl::exists($websiteSettings->logo_path))
+                    <img src="{{ \App\Support\MediaUrl::optimized($websiteSettings->logo_path) }}" alt="{{ $siteName }}" width="110" height="32" loading="eager" decoding="async" class="h-7 sm:h-8 max-w-[120px] w-auto object-contain">
+                @else
+                    <span class="font-display font-bold text-[15px] sm:text-base text-[#111827] whitespace-nowrap">{{ $siteName }}</span>
+                @endif
+            </a>
+        </div>
+
+        <!-- Desktop Search Bar (>= 1024px) -->
+        <div class="hidden lg:block relative flex-1 max-w-[440px]">
+            <form action="{{ route('premium.katalog') }}" method="GET" role="search">
                 <div class="relative">
-                    <input type="text" name="search" placeholder="Cari produk / layanan..."
-                        class="dash-search-input w-full py-2 sm:py-2.5 rounded-full pl-4 sm:pl-5 pr-10 sm:pr-12 border border-gray-300 text-xs sm:text-sm focus:outline-none focus:border-violet-600 transition-all">
-                    <button type="submit"
-                        class="absolute top-1 sm:top-1.5 right-1 sm:right-1.5 z-10 flex flex-row items-center p-1.5 sm:p-2 bg-violet-700 rounded-full hover:bg-violet-800 transition-colors border-none text-white">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" class="sm:w-[16px] sm:h-[16px]"
-                            xmlns="http://www.w3.org/2000/svg">
-                            <path
-                                d="M11.5 21C16.7467 21 21 16.7467 21 11.5C21 6.25329 16.7467 2 11.5 2C6.25329 2 2 6.25329 2 11.5C2 16.7467 6.25329 21 11.5 21Z"
-                                stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                            <path opacity="0.4" d="M22 22L20 20" stroke="#fff" stroke-width="2"
-                                stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
+                    <label for="desktop-topbar-search" class="sr-only">Cari produk atau layanan</label>
+                    <input id="desktop-topbar-search" type="search" name="search" value="{{ request('search') }}" placeholder="Cari produk, source code, atau akun premium..."
+                        class="dash-search-input">
+                    <button type="submit" aria-label="Cari produk"
+                        class="absolute top-1 right-1 w-9 h-9 flex items-center justify-center bg-[#5417D7] hover:bg-[#4312AD] text-white rounded-lg border-0 cursor-pointer transition-colors">
+                        <i class="bi bi-search text-sm" aria-hidden="true"></i>
                     </button>
                 </div>
             </form>
         </div>
 
-        <!-- User profile area -->
-        <div class="user flex flex-row items-center gap-x-2 sm:gap-x-4 flex-shrink-0">
+        <!-- Right Utility Actions (Mobile Search Toggle + User Menu / Login) -->
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+            <button type="button" id="mobile-search-toggle" aria-label="Buka pencarian produk" aria-expanded="false" aria-controls="mobile-search-panel" class="mobile-icon-btn lg:hidden">
+                <i class="bi bi-search text-base" aria-hidden="true"></i>
+            </button>
+
             @auth
                 <div class="dropdown">
-                    <button class="flex flex-row items-center gap-x-2.5 focus:outline-none bg-transparent border-none p-0 cursor-pointer" type="button" id="userProfileDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                        <div class="flex flex-col text-right hidden md:flex">
-                            <h3 class="text-indigo-950 font-semibold text-xs sm:text-sm mb-0 truncate max-w-[150px]">
-                                {{ Auth::user()->name ?: Auth::user()->email }}
-                            </h3>
-                            <p class="text-gray-400 text-[11px] mb-0">
+                    <button class="flex items-center gap-2.5 bg-transparent border-0 p-0 cursor-pointer min-h-[44px]" type="button" id="userProfileDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" aria-label="Menu akun {{ $userName }}">
+                        <div class="hidden md:flex flex-col text-right">
+                            <span class="text-[#111827] font-bold text-sm leading-tight truncate max-w-[160px]">
+                                {{ $userName }}
+                            </span>
+                            <span class="text-[#4B5563] text-xs font-medium leading-tight">
                                 @if(Auth::user()->role_id == \App\Enums\Role::ADMIN->value)
                                     Administrator
                                 @elseif(Auth::user()->role_id == \App\Enums\Role::SELLER->value)
@@ -44,114 +69,63 @@
                                 @else
                                     Customer
                                 @endif
-                            </p>
+                            </span>
                         </div>
-                        <img src="{{ session('profile_picture') ? asset('assets/img/avatar/' . session('profile_picture')) : 'https://images.unsplash.com/photo-1616325629936-99a9013c29c6?q=80&w=3387&auto=format&fit=crop' }}"
-                            alt="Avatar" class="h-9 w-9 sm:h-11 sm:w-11 rounded-full object-cover border-2 border-white shadow-sm flex-shrink-0">
+                        @if($avatarExists)
+                            <img src="{{ \App\Support\MediaUrl::optimized('assets/img/avatar/' . $avatarFile) }}"
+                                alt="Foto profil {{ $userName }}" width="40" height="40"
+                                class="h-10 w-10 rounded-full object-cover border-2 border-gray-200 flex-shrink-0">
+                        @else
+                            <span class="dash-avatar-initial" aria-hidden="true">{{ $userInitial ?: 'U' }}</span>
+                        @endif
                     </button>
-                    <div class="dropdown-menu dropdown-menu-right rounded-2xl shadow-xl border-0 mt-2 p-2" aria-labelledby="userProfileDropdown">
+
+                    <div class="dropdown-menu dropdown-menu-right rounded-2xl shadow-lg border border-gray-200 mt-2 p-2 min-w-[210px]" aria-labelledby="userProfileDropdown">
                         <div class="px-3 py-2 border-b border-gray-100 md:hidden">
-                            <p class="text-xs font-bold text-indigo-950 mb-0 truncate">{{ Auth::user()->name ?: Auth::user()->email }}</p>
-                            <p class="text-[10px] text-gray-400 mb-0">
+                            <p class="text-xs font-bold text-[#111827] mb-0 truncate">{{ $userName }}</p>
+                            <p class="text-[11px] text-[#4B5563] mb-0">
                                 @if(Auth::user()->role_id == \App\Enums\Role::ADMIN->value) Administrator @elseif(Auth::user()->role_id == \App\Enums\Role::SELLER->value) Seller @else Customer @endif
                             </p>
                         </div>
                         @if(Auth::user()->role_id == \App\Enums\Role::SELLER->value)
-                            <a class="dropdown-item rounded-xl text-xs sm:text-sm font-medium py-2 px-3 flex items-center gap-x-2" href="{{ url('/seller/profil') }}">
-                                <i class="bi bi-shop text-gray-500"></i> Profil Toko
+                            <a class="dropdown-item rounded-xl text-sm font-semibold py-2.5 px-3 flex items-center gap-2 min-h-[44px]" href="{{ url('/seller/profil') }}">
+                                <i class="bi bi-shop text-[#4B5563]" aria-hidden="true"></i> Profil Toko
                             </a>
                         @elseif(Auth::user()->role_id == \App\Enums\Role::CUSTOMER->value)
-                            <a class="dropdown-item rounded-xl text-xs sm:text-sm font-medium py-2 px-3 flex items-center gap-x-2" href="{{ url('/profile_customer/' . Auth::id()) }}">
-                                <i class="bi bi-person text-gray-500"></i> Profil Saya
+                            <a class="dropdown-item rounded-xl text-sm font-semibold py-2.5 px-3 flex items-center gap-2 min-h-[44px]" href="{{ url('/profile_customer/' . Auth::id()) }}">
+                                <i class="bi bi-person text-[#4B5563]" aria-hidden="true"></i> Profil Saya
                             </a>
                         @elseif(Auth::user()->role_id == \App\Enums\Role::ADMIN->value)
-                            <a class="dropdown-item rounded-xl text-xs sm:text-sm font-medium py-2 px-3 flex items-center gap-x-2" href="{{ route('admin.setting_website') }}">
-                                <i class="bi bi-gear text-gray-500"></i> Pengaturan Website
+                            <a class="dropdown-item rounded-xl text-sm font-semibold py-2.5 px-3 flex items-center gap-2 min-h-[44px]" href="{{ route('admin.setting_website') }}">
+                                <i class="bi bi-gear text-[#4B5563]" aria-hidden="true"></i> Pengaturan Website
                             </a>
                         @endif
-                        <a class="dropdown-item rounded-xl text-xs sm:text-sm font-medium py-2 px-3 flex items-center gap-x-2" href="{{ url('ganti_password') }}">
-                            <i class="bi bi-key text-gray-500"></i> Ganti Password
+                        <a class="dropdown-item rounded-xl text-sm font-semibold py-2.5 px-3 flex items-center gap-2 min-h-[44px]" href="{{ url('ganti_password') }}">
+                            <i class="bi bi-key text-[#4B5563]" aria-hidden="true"></i> Ganti Password
                         </a>
                         <div class="dropdown-divider my-1"></div>
-                        <a class="dropdown-item rounded-xl text-xs sm:text-sm font-medium py-2 px-3 text-red-600 flex items-center gap-x-2" href="#" data-toggle="modal" data-target="#exampleModal">
-                            <i class="bi bi-box-arrow-right text-red-600"></i> Logout
+                        <a class="dropdown-item rounded-xl text-sm font-semibold py-2.5 px-3 text-[#B91C1C] flex items-center gap-2 min-h-[44px]" href="#" data-toggle="modal" data-target="#exampleModal">
+                            <i class="bi bi-box-arrow-right text-[#B91C1C]" aria-hidden="true"></i> Logout
                         </a>
                     </div>
                 </div>
             @else
-                <a href="{{ url('login') }}" class="px-4 py-1.5 sm:px-5 sm:py-2 bg-violet-700 hover:bg-violet-800 text-white font-semibold text-xs sm:text-sm rounded-full transition-colors">Login</a>
+                <a href="{{ url('login') }}" class="inline-flex items-center justify-center min-h-[44px] px-3 sm:px-4 bg-[#5417D7] hover:bg-[#4312AD] text-white font-bold text-sm rounded-xl no-underline transition-colors whitespace-nowrap">
+                    Masuk
+                </a>
             @endauth
         </div>
     </div>
-</div>
 
-@push('scripts')
-<script>
-    // Vanilla JS handler for Mobile Drawer Navigation (F2.1)
-    (function() {
-        function setupMobileDrawer() {
-            var toggleBtns = document.querySelectorAll('#topbar-hamburger-toggle, #mobile-menu-toggle');
-            var overlay = document.getElementById('mobile-drawer-overlay');
-            var drawer = document.getElementById('mobile-drawer');
-            var closeBtn = document.getElementById('mobile-drawer-close');
-
-            if (!drawer || !overlay) return;
-
-            function openDrawer(e) {
-                if (e) e.preventDefault();
-                overlay.classList.remove('hidden');
-                requestAnimationFrame(function() {
-                    overlay.classList.add('opacity-100');
-                    overlay.classList.remove('opacity-0');
-                    drawer.classList.remove('-translate-x-full');
-                    document.body.classList.add('overflow-hidden');
-                });
-            }
-
-            function closeDrawer(e) {
-                if (e && e.preventDefault) e.preventDefault();
-                drawer.classList.add('-translate-x-full');
-                overlay.classList.add('opacity-0');
-                overlay.classList.remove('opacity-100');
-                setTimeout(function() {
-                    overlay.classList.add('hidden');
-                    document.body.classList.remove('overflow-hidden');
-                }, 300);
-            }
-
-            toggleBtns.forEach(function(btn) {
-                btn.addEventListener('click', openDrawer);
-            });
-
-            if (closeBtn) {
-                closeBtn.addEventListener('click', closeDrawer);
-            }
-
-            if (overlay) {
-                overlay.addEventListener('click', closeDrawer);
-            }
-
-            // Menutup drawer ketika link menu sidebar diklik
-            var menuLinks = drawer.querySelectorAll('.sidebar-menu-item a');
-            menuLinks.forEach(function(link) {
-                link.addEventListener('click', function() {
-                    closeDrawer();
-                });
-            });
-
-            // Menutup drawer dengan tombol Escape (ESC)
-            document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape' && !drawer.classList.contains('-translate-x-full')) {
-                    closeDrawer();
-                }
-            });
-        }
-
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', setupMobileDrawer);
-        } else {
-            setupMobileDrawer();
-        }
-    })();
-</script>
-@endpush
+    <!-- Mobile Expandable Search Panel -->
+    <div id="mobile-search-panel" class="mobile-search-panel lg:hidden">
+        <form action="{{ route('premium.katalog') }}" method="GET" role="search" class="flex items-center gap-2">
+            <label for="mobile-search-input" class="sr-only">Cari produk atau layanan</label>
+            <input id="mobile-search-input" type="search" name="search" value="{{ request('search') }}" placeholder="Cari produk, source code, akun..."
+                class="dash-search-input flex-1">
+            <button type="submit" class="min-h-[44px] px-4 rounded-xl bg-[#5417D7] hover:bg-[#4312AD] text-white font-bold text-sm border-0 cursor-pointer flex-shrink-0">
+                Cari
+            </button>
+        </form>
+    </div>
+</header>

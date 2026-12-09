@@ -6,153 +6,137 @@
 
 @if($success = Session::get('success'))
 <script>
-    const Toast = Swal.mixin({
-    toast: true,
-    position: "top-end",
-    showConfirmButton: false,
-    timer: 3000,
-    timerProgressBar: true,
-    didOpen: (toast) => {
-        toast.onmouseenter = Swal.stopTimer;
-        toast.onmouseleave = Swal.resumeTimer;
-    }
-});
-
-    Toast.fire({
-    icon: "success",
-    title: "{{ $success }}"
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ toast: true, position: "top-end", showConfirmButton: false, timer: 3000, timerProgressBar: true, icon: "success", title: @json($success) });
+        }
     });
 </script>
-
 @elseif($error = Session::get('error'))
 <script>
-    const Toast = Swal.mixin({
-    toast: true,
-    position: "top-end",
-    showConfirmButton: false,
-    timer: 3000,
-    timerProgressBar: true,
-    didOpen: (toast) => {
-        toast.onmouseenter = Swal.stopTimer;
-        toast.onmouseleave = Swal.resumeTimer;
-    }
-});
-
-    Toast.fire({
-    icon: "error",
-    title: "{{ $error }}"
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ toast: true, position: "top-end", showConfirmButton: false, timer: 3000, timerProgressBar: true, icon: "error", title: @json($error) });
+        }
     });
 </script>
 @endif
 
-<div class="container">
-    <div class="row">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-header">
-                    <h4>Extract Screenshots</h4>
-                </div>
-
-                <div class="card-body">
-
-                    <!-- Pilih produk  -->
-                    <button type="button" class="btn btn-primary mb-4" data-toggle="modal" data-target="#pilihProduk">
-                        <i class="bi bi-cart-fill"></i> Pilih Produk
-                    </button>
-
-                    <form method="post" action="{{url('proses_extract_screenshots')}}" enctype="multipart/form-data">
-                        @csrf
-
-                        <input type="hidden" name="produk_id" id="produk_id">
-
-                        <div class="form-group">
-                            <label for="nama_produk">Nama Produk</label>
-                            <input type="text" class="form-control" id="nama_produk" name="nama_produk"
-                                autocomplete="off" readonly>
-                        </div>
-
-                        @if ($errors->has('nama_produk'))
-                        <p class="mt-3" style="font-size: 15px; color:red;"><i
-                                class="bi bi-exclamation-octagon-fill"></i>
-                            {{ucfirst($errors->first('nama_produk'))}}
-                        </p>
-                        @endif
-
-                        <label for="file">Extract ZIP / RAR yang berisi screenshots</label>
-                        <div class="input-group mb-3">
-                            <div class="custom-file">
-                                <input type="file" class="custom-file-input" id="file" name="file"
-                                    aria-describedby="file">
-                                <label class="custom-file-label" for="file">Choose file</label>
-                            </div>
-                        </div>
-
-                        @if ($errors->has('file'))
-                        <p class="mt-3" style="font-size: 15px; color:red;"><i
-                                class="bi bi-exclamation-octagon-fill"></i>
-                            {{ucfirst($errors->first('file'))}}
-                        </p>
-                        @endif
-
-                        <i>* Silakan pilih produk untuk menampilkan screenshots dari produk tersebut.</i>
-
-                        <button type="submit" name="extract" class="btn btn-success mt-3 float-right">Extract</button>
-                    </form>
-                </div>
-            </div>
+<div style="max-width: 780px;">
+    <div class="dash-card">
+        <div class="pb-3 mb-4 border-bottom">
+            <h1 class="h4 font-weight-bold text-dark mb-1">Extract Screenshots</h1>
+            <p class="text-muted small mb-0">Unggah arsip ZIP atau RAR berisi screenshot untuk ditampilkan pada halaman produk.</p>
         </div>
+
+        <button type="button" class="btn font-weight-bold text-white mb-4 w-100 w-sm-auto px-4" style="min-height: 44px; border-radius: 10px; background: #5417d7;" data-toggle="modal" data-target="#pilihProduk">
+            <i class="bi bi-box-seam mr-1" aria-hidden="true"></i> Pilih Produk
+        </button>
+
+        <form method="post" action="{{ url('proses_extract_screenshots') }}" enctype="multipart/form-data">
+            @csrf
+
+            <input type="hidden" name="produk_id" id="produk_id">
+
+            <div class="form-group">
+                <label for="nama_produk" class="font-weight-bold small text-dark">Nama Produk</label>
+                <input type="text" class="form-control @error('nama_produk') is-invalid @enderror" id="nama_produk" name="nama_produk"
+                    autocomplete="off" placeholder="Klik tombol Pilih Produk di atas" style="min-height: 44px; border-radius: 10px;" readonly>
+                @error('nama_produk')
+                    <div class="invalid-feedback d-block">{{ ucfirst($message) }}</div>
+                @enderror
+            </div>
+
+            <div class="form-group">
+                <label for="file" class="font-weight-bold small text-dark">File ZIP / RAR berisi screenshots</label>
+                <input type="file" class="form-control-file @error('file') is-invalid @enderror" id="file" name="file" accept=".zip,.rar">
+                @error('file')
+                    <div class="invalid-feedback d-block">{{ ucfirst($message) }}</div>
+                @enderror
+            </div>
+
+            <p class="small text-muted mb-4">
+                * Silakan pilih produk terlebih dahulu sebelum mengekstrak arsip screenshot.
+            </p>
+
+            <div class="pt-3 border-top d-flex justify-content-end">
+                <button type="submit" name="extract" class="btn font-weight-bold text-white w-100 w-sm-auto px-4" style="min-height: 46px; border-radius: 10px; background: #15803d;">
+                    <i class="bi bi-file-earmark-zip mr-1" aria-hidden="true"></i> Extract Screenshots
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 
-@endsection
-
 <!-- Pilih Produk Modal -->
 <div class="modal fade" id="pilihProduk" tabindex="-1" aria-labelledby="pilihProdukLabel" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content" style="border-radius: 16px;">
             <div class="modal-header">
-                <h5 class="modal-title" id="pilihProdukLabel">Pilih Produk</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                <h5 class="modal-title font-weight-bold" id="pilihProdukLabel">Pilih Produk</h5>
+                <button type="button" class="close tap-target" data-dismiss="modal" aria-label="Tutup">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
-                <div class="table-responsive">
-                    <table class="table table-striped" id="table-1">
+                <!-- Mobile list -->
+                <div class="d-md-none mobile-card-list">
+                    @foreach($produk as $item)
+                        <div class="mobile-data-card">
+                            <div class="font-weight-bold text-dark">{{ $item->nama_produk }}</div>
+                            @if($item->deskripsi)
+                                <div class="small text-muted">{{ \Illuminate\Support\Str::limit($item->deskripsi, 90) }}</div>
+                            @endif
+                            <button type="button" class="btn btn-sm font-weight-bold text-white w-100" style="min-height: 42px; border-radius: 10px; background: #5417d7;"
+                                onclick='btnPilih(@json($item->nama_produk), {{ $item->id_produk }})'
+                                data-dismiss="modal">Pilih Produk Ini</button>
+                        </div>
+                    @endforeach
+                </div>
+
+                <!-- Desktop table -->
+                <div class="d-none d-md-block dash-table-wrapper">
+                    <table class="dash-table" id="table-1">
                         <thead>
                             <tr>
-                                <th class="text-center">No</th>
+                                <th>No</th>
                                 <th>Nama Produk</th>
                                 <th>Deskripsi</th>
-                                <th>Aksi</th>
+                                <th class="text-right">Aksi</th>
                             </tr>
                         </thead>
-
                         <tbody>
-                            @php
-                            $no = 1;
-                            @endphp
-
-                             @foreach($produk as $item)
-                             <tr>
-                                 <td>{{ $no++ }}</td>
-                                 <td>{{ $item->nama_produk }}</td>
-                                 <td>{{ $item->deskripsi }}</td>
-                                 <td>
-                                     <button type="button" class="btn btn-primary"
-                                         onclick="btnPilih('{{ $item->nama_produk }}', {{ $item->id_produk }})"
-                                         data-dismiss="modal">Pilih</button>
-                                 </td>
-                             </tr>
-                             @endforeach
-
+                            @php $no = 1; @endphp
+                            @foreach($produk as $item)
+                            <tr>
+                                <td>{{ $no++ }}</td>
+                                <td><strong class="text-dark">{{ $item->nama_produk }}</strong></td>
+                                <td>{{ $item->deskripsi ?: '-' }}</td>
+                                <td class="text-right">
+                                    <button type="button" class="btn btn-sm font-weight-bold text-white" style="background: #5417d7;"
+                                        onclick='btnPilih(@json($item->nama_produk), {{ $item->id_produk }})'
+                                        data-dismiss="modal">Pilih</button>
+                                </td>
+                            </tr>
+                            @endforeach
                         </tbody>
                     </table>
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-secondary font-weight-bold" data-dismiss="modal">Tutup</button>
             </div>
         </div>
     </div>
 </div>
+
+<script>
+    function btnPilih(nama, id) {
+        var nameInput = document.getElementById('nama_produk');
+        var idInput = document.getElementById('produk_id');
+        if (nameInput) nameInput.value = nama;
+        if (idInput) idInput.value = id;
+    }
+</script>
+
+@endsection

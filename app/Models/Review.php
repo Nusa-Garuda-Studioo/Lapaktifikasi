@@ -19,6 +19,8 @@ class Review extends Model
         'id_customer',
         'rating',
         'komentar',
+        'produk_id',
+        'is_hidden',
     ];
 
     public function pembelian(): BelongsTo
@@ -34,5 +36,15 @@ class Review extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(CustomerModel::class, 'id_customer', 'id');
+    }
+
+    public function foto()
+    {
+        return $this->hasMany(ReviewFoto::class, 'ulasan_id', 'id_review')->orderBy('urutan');
+    }
+
+    public function balasan()
+    {
+        return $this->hasOne(ReviewBalasan::class, 'ulasan_id', 'id_review');
     }
 }

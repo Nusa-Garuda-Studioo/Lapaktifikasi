@@ -5,121 +5,182 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Koneksi Terputus - Lapaktifikasi</title>
     <link rel="icon" type="image/png" href="{{ asset('assets/img/pwa/icon-192x192.png') }}">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #F8FAFC;
+            color: #111827;
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px 16px;
+            line-height: 1.55;
         }
-        @keyframes pulse-ring {
-            0% { transform: scale(0.95); opacity: 0.8; }
-            50% { transform: scale(1.1); opacity: 0.4; }
-            100% { transform: scale(0.95); opacity: 0.8; }
+        .offline-card {
+            width: 100%;
+            max-width: 440px;
+            background: #FFFFFF;
+            border: 1px solid #E5E7EB;
+            border-radius: 20px;
+            padding: 32px 24px;
+            text-align: center;
+            box-shadow: 0 8px 24px rgba(17, 24, 39, 0.06);
         }
-        .pulse-ring {
-            animation: pulse-ring 3s infinite ease-in-out;
+        .icon-box {
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 20px;
+            border-radius: 16px;
+            background: #FEE2E2;
+            color: #B91C1C;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        h1 {
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #111827;
+            margin-bottom: 10px;
+        }
+        .desc {
+            color: #4B5563;
+            font-size: 0.9375rem;
+            margin-bottom: 24px;
+        }
+        .actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .btn {
+            width: 100%;
+            min-height: 48px;
+            padding: 12px 18px;
+            border-radius: 12px;
+            font-size: 0.9375rem;
+            font-weight: 700;
+            cursor: pointer;
+            border: 1.5px solid transparent;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .btn-primary {
+            background: #5417D7;
+            color: #FFFFFF;
+            border-color: #5417D7;
+        }
+        .btn-primary:hover { background: #4312AD; }
+        .btn-primary:disabled { opacity: 0.7; cursor: wait; }
+        .btn-secondary {
+            background: #FFFFFF;
+            color: #111827;
+            border-color: #CBD5E1;
+        }
+        .btn-secondary:hover { background: #F3F4F6; }
+        .btn:focus-visible { outline: 2px solid #5417D7; outline-offset: 2px; }
+        .info-grid {
+            margin-top: 24px;
+            padding-top: 20px;
+            border-top: 1px solid #E5E7EB;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            text-align: left;
+        }
+        @media (max-width: 380px) {
+            .info-grid { grid-template-columns: 1fr; }
+        }
+        .info-item {
+            padding: 12px;
+            border-radius: 12px;
+            background: #F8FAFC;
+            border: 1px solid #E5E7EB;
+        }
+        .info-item strong {
+            display: block;
+            font-size: 0.8125rem;
+            color: #111827;
+            margin-bottom: 4px;
+        }
+        .info-item p {
+            font-size: 0.78rem;
+            color: #4B5563;
+            line-height: 1.4;
+        }
+        .brand-foot {
+            margin-top: 20px;
+            font-size: 0.8rem;
+            color: #4B5563;
+            font-weight: 600;
         }
     </style>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center p-4 selection:bg-indigo-500 selection:text-white relative overflow-hidden">
-    <!-- Ambient Background Glows -->
-    <div class="absolute -top-32 -left-32 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl pointer-events-none"></div>
-    <div class="absolute -bottom-32 -right-32 w-96 h-96 bg-purple-600/20 rounded-full blur-3xl pointer-events-none"></div>
-
-    <div class="relative w-full max-w-md bg-slate-800/80 backdrop-blur-xl border border-slate-700/60 rounded-3xl p-8 text-center shadow-2xl shadow-indigo-950/50">
-        <!-- Offline Icon Graphic -->
-        <div class="relative mx-auto w-24 h-24 mb-6 flex items-center justify-center">
-            <div class="absolute inset-0 rounded-full bg-red-500/10 pulse-ring"></div>
-            <div class="w-20 h-20 rounded-2xl bg-gradient-to-tr from-slate-800 to-slate-700 border border-slate-600/50 flex items-center justify-center shadow-inner">
-                <i class="bi bi-wifi-off text-3xl text-red-400"></i>
-            </div>
-            <span class="absolute -bottom-1 -right-1 flex h-5 w-5">
-                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                <span class="relative inline-flex rounded-full h-5 w-5 bg-red-500 border-2 border-slate-800 items-center justify-center">
-                    <i class="bi bi-exclamation text-[10px] text-white font-bold"></i>
-                </span>
-            </span>
+<body>
+    <main class="offline-card">
+        <div class="icon-box" aria-hidden="true">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="2" y1="2" x2="22" y2="22"></line>
+                <path d="M8.5 16.5a5 5 0 0 1 7 0"></path>
+                <path d="M2 8.82a15 15 0 0 1 4.17-2.65"></path>
+                <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"></path>
+                <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"></path>
+                <path d="M5 13a10 10 0 0 1 5.24-2.76"></path>
+                <line x1="12" y1="20" x2="12.01" y2="20"></line>
+            </svg>
         </div>
 
-        <!-- Text Description -->
-        <h1 class="text-2xl font-bold text-white mb-2 tracking-tight">Koneksi Internet Terputus</h1>
-        <p class="text-slate-400 text-sm leading-relaxed mb-8">
-            Sepertinya perangkat Anda sedang offline atau sinyal tidak stabil. Periksa koneksi Wi-Fi atau data seluler Anda.
-        </p>
+        <h1>Koneksi Internet Terputus</h1>
+        <p class="desc">Perangkat Anda sedang offline atau sinyal tidak stabil. Periksa koneksi Wi-Fi atau data seluler lalu coba lagi.</p>
 
-        <!-- Action Buttons -->
-        <div class="space-y-3">
-            <button onclick="tryReconnect()" id="btn-retry" class="w-full py-3.5 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-sm font-semibold shadow-lg shadow-indigo-600/30 transition-all duration-200 flex items-center justify-center gap-2 group">
-                <i class="bi bi-arrow-clockwise text-base group-hover:rotate-180 transition-transform duration-500" id="retry-icon"></i>
+        <div class="actions">
+            <button type="button" onclick="tryReconnect()" id="btn-retry" class="btn btn-primary">
                 <span id="retry-text">Coba Hubungkan Kembali</span>
             </button>
-
-            <button onclick="window.history.back()" class="w-full py-3 px-6 rounded-2xl bg-slate-700/50 hover:bg-slate-700 active:scale-[0.98] text-slate-300 hover:text-white text-sm font-medium border border-slate-600/50 transition-all duration-200 flex items-center justify-center gap-2">
-                <i class="bi bi-arrow-left"></i>
-                <span>Kembali ke Halaman Sebelumnya</span>
+            <button type="button" onclick="window.history.back()" class="btn btn-secondary">
+                Kembali ke Halaman Sebelumnya
             </button>
         </div>
 
-        <!-- Offline Info Cards -->
-        <div class="mt-8 pt-6 border-t border-slate-700/60 grid grid-cols-2 gap-3 text-left">
-            <div class="p-3 rounded-xl bg-slate-900/50 border border-slate-800/80">
-                <div class="flex items-center gap-2 text-indigo-400 text-xs font-semibold mb-1">
-                    <i class="bi bi-shield-check"></i>
-                    <span>Data Tersimpan</span>
-                </div>
-                <p class="text-[11px] text-slate-400 leading-tight">
-                    Halaman & riwayat akun yang pernah Anda buka tetap tersimpan di HP.
-                </p>
+        <div class="info-grid">
+            <div class="info-item">
+                <strong>Data Tersimpan</strong>
+                <p>Halaman yang pernah dibuka tetap aman di perangkat Anda.</p>
             </div>
-            <div class="p-3 rounded-xl bg-slate-900/50 border border-slate-800/80">
-                <div class="flex items-center gap-2 text-emerald-400 text-xs font-semibold mb-1">
-                    <i class="bi bi-lightning-charge"></i>
-                    <span>Auto-Reload</span>
-                </div>
-                <p class="text-[11px] text-slate-400 leading-tight">
-                    Halaman akan otomatis termuat kembali begitu sinyal pulih.
-                </p>
+            <div class="info-item">
+                <strong>Muat Ulang Otomatis</strong>
+                <p>Halaman akan dimuat ulang begitu koneksi pulih.</p>
             </div>
         </div>
 
-        <!-- App Branding -->
-        <div class="mt-6 flex items-center justify-center gap-2 text-slate-500 text-xs">
-            <img src="{{ asset('assets/img/pwa/icon-72x72.png') }}" class="w-5 h-5 rounded" alt="Logo">
-            <span>Lapaktifikasi PWA v1.0</span>
-        </div>
-    </div>
+        <div class="brand-foot">Lapaktifikasi</div>
+    </main>
 
     <script>
         function tryReconnect() {
-            const btn = document.getElementById('btn-retry');
-            const icon = document.getElementById('retry-icon');
-            const text = document.getElementById('retry-text');
-
-            icon.classList.add('animate-spin');
-            text.textContent = 'Memeriksa Jaringan...';
+            var btn = document.getElementById('btn-retry');
+            var text = document.getElementById('retry-text');
+            text.textContent = 'Memeriksa jaringan...';
             btn.disabled = true;
 
             if (navigator.onLine) {
-                // Sinyal pulih
                 window.location.reload();
             } else {
-                setTimeout(() => {
-                    icon.classList.remove('animate-spin');
-                    text.textContent = 'Belum Ada Internet, Coba Lagi';
+                setTimeout(function () {
+                    text.textContent = 'Belum ada internet, coba lagi';
                     btn.disabled = false;
-                }, 1200);
+                }, 1000);
             }
         }
 
-        // Auto reload saat internet kembali menyala
-        window.addEventListener('online', () => {
-            document.getElementById('retry-text').textContent = 'Koneksi Pulih! Memuat...';
-            setTimeout(() => {
-                window.location.reload();
-            }, 600);
+        window.addEventListener('online', function () {
+            document.getElementById('retry-text').textContent = 'Koneksi pulih, memuat...';
+            setTimeout(function () { window.location.reload(); }, 500);
         });
     </script>
 </body>

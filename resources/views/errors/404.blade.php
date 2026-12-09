@@ -3,80 +3,19 @@
 @section('title', 'Halaman Tidak Ditemukan - 404')
 
 @section('content')
-<style>
-    .error-container {
-        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        min-height: 60vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        padding: 40px 20px;
-    }
-    .error-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 20px;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
-        padding: 48px 36px;
-        max-width: 520px;
-        width: 100%;
-    }
-    .error-code {
-        font-size: 5.5rem;
-        font-weight: 800;
-        color: #0f172a;
-        line-height: 1;
-        letter-spacing: -2px;
-        margin-bottom: 16px;
-    }
-    .error-title {
-        font-size: 1.35rem;
-        font-weight: 800;
-        color: #0f172a;
-        margin-bottom: 12px;
-        text-transform: uppercase;
-        letter-spacing: -0.3px;
-    }
-    .error-desc {
-        color: #64748b;
-        font-size: 0.95rem;
-        line-height: 1.6;
-        margin-bottom: 28px;
-    }
-    .btn-back-home {
-        background-color: #000000;
-        color: #ffffff;
-        border: 2px solid #000000;
-        font-weight: 700;
-        font-size: 0.88rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        padding: 12px 28px;
-        border-radius: 10px;
-        text-decoration: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        transition: all 0.25s ease;
-    }
-    .btn-back-home:hover {
-        background-color: transparent;
-        color: #000000;
-        text-decoration: none;
-    }
-</style>
-
-<div class="error-container">
-    <div class="error-card">
-        <div class="error-code">404</div>
-        <h3 class="error-title">Produk Tidak Ditemukan</h3>
-        <p class="error-desc">
-            Maaf, produk yang Anda cari mungkin sudah tidak aktif, dihapus oleh seller, atau alamat URL yang Anda masukkan salah.
+<div class="min-h-[60vh] flex items-center justify-center py-8 px-2">
+    <div class="bg-white border border-gray-200 rounded-2xl p-6 sm:p-10 max-w-lg w-full text-center shadow-sm">
+        <div class="font-display text-6xl sm:text-7xl font-extrabold text-[#111827] leading-none mb-3">404</div>
+        <h1 class="text-xl sm:text-2xl font-bold text-[#111827] mb-2">Halaman Tidak Ditemukan</h1>
+        <p class="text-sm sm:text-base text-[#4B5563] leading-relaxed mb-6">
+            Maaf, halaman atau produk yang Anda cari mungkin sudah tidak aktif, dihapus oleh seller, atau alamat URL tidak sesuai.
         </p>
-        <div>
-            <a href="{{ route('premium.katalog') }}" class="btn-back-home">
-                <i class="bi bi-arrow-left"></i> Kembali ke Katalog Produk
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <a href="{{ route('premium.katalog') }}" class="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-[#5417D7] hover:bg-[#4312AD] text-white font-bold text-sm inline-flex items-center justify-center gap-2 no-underline">
+                <i class="bi bi-grid" aria-hidden="true"></i> Kembali ke Katalog
+            </a>
+            <a href="{{ url('/') }}" class="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-white border border-gray-300 text-[#111827] hover:bg-gray-50 font-bold text-sm inline-flex items-center justify-center gap-2 no-underline">
+                <i class="bi bi-house" aria-hidden="true"></i> Beranda
             </a>
         </div>
     </div>

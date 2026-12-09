@@ -1,297 +1,344 @@
-/* Customer Shop & Premium Catalog Styles */
+/* Customer Shop & Premium Catalog Styles - DESIGN.md */
 
 .shop-container {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    margin-top: 10px;
 }
 
 .shop-header-title {
-    font-size: 1.75rem;
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    color: #1a1a1a;
-    margin-bottom: 24px;
-    text-transform: uppercase;
-    border-left: 4px solid #000000;
-    padding-left: 14px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(1.3rem, 2.8vw, 1.75rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #111827;
+    margin-bottom: 0;
 }
 
 /* Profile Complete Warning Alert */
 .mono-alert-warning {
-    background-color: #fffdf5 !important;
-    border: 1px dashed #eed27a !important;
-    color: #7d6318 !important;
-    border-radius: 12px !important;
-    padding: 16px 20px !important;
-    font-size: 0.88rem !important;
-    margin-bottom: 30px !important;
-    line-height: 1.5 !important;
-    text-align: left !important;
+    background-color: #FEF3C7;
+    border: 1px solid #FDE68A;
+    color: #92400E;
+    border-radius: 14px;
+    padding: 14px 16px;
+    font-size: 0.875rem;
+    margin-bottom: 20px;
+    line-height: 1.5;
 }
 
 .mono-alert-warning a {
-    color: #000000 !important;
+    color: #111827 !important;
     text-decoration: underline !important;
-    font-weight: 700 !important;
+    font-weight: 700;
+}
+
+/* Category Filter Chips (>= 44px tap targets) */
+.katalog-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.katalog-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 8px 16px;
+    border-radius: 10px;
+    border: 1.5px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #111827 !important;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.katalog-chip:hover {
+    border-color: #111827;
+    background: #F3F4F6;
+}
+
+.katalog-chip.active {
+    background: #111827;
+    border-color: #111827;
+    color: #FFFFFF !important;
+    font-weight: 700;
 }
 
 /* Search Form Styling */
+.mono-search-wrap {
+    display: flex;
+    gap: 8px;
+}
+
 .mono-search-input {
-    background-color: #ffffff !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 10px 0 0 10px !important;
-    color: #0f172a !important;
-    font-size: 0.9rem !important;
-    padding: 12px 18px !important;
-    height: auto !important;
-    transition: all 0.2s ease !important;
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    background-color: #FFFFFF !important;
+    border: 1.5px solid #CBD5E1 !important;
+    border-radius: 10px !important;
+    color: #111827 !important;
+    font-size: 0.92rem !important;
+    padding: 10px 14px !important;
 }
 
 .mono-search-input:focus {
-    border-color: #2563eb !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important;
-    outline: none !important;
+    border-color: #5417D7 !important;
+    box-shadow: 0 0 0 3px rgba(84, 23, 215, 0.14) !important;
 }
 
 .mono-search-btn {
-    background-color: #0f172a !important;
-    color: #ffffff !important;
-    border: 1px solid #0f172a !important;
-    border-radius: 0 10px 10px 0 !important;
-    padding: 0 24px !important;
+    min-height: 44px;
+    padding: 0 20px !important;
+    background-color: #5417D7 !important;
+    color: #FFFFFF !important;
+    border: 1.5px solid #5417D7 !important;
+    border-radius: 10px !important;
     font-weight: 700 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.5px !important;
-    font-size: 0.85rem !important;
-    transition: all 0.2s ease !important;
+    font-size: 0.875rem !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex-shrink: 0;
 }
 
 .mono-search-btn:hover {
-    background-color: #1e293b !important;
-    border-color: #1e293b !important;
+    background-color: #4312AD !important;
+    border-color: #4312AD !important;
 }
 
-/* =========================================================
-   Modern Clean Product Card
-   ========================================================= */
+/* Product Grid & Clean Product Card */
+.katalog-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+@media (min-width: 768px) {
+    .katalog-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+    }
+}
+
+@media (min-width: 1280px) {
+    .katalog-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+    }
+}
+
+@media (max-width: 339px) {
+    .katalog-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 .katalog-card-link {
-    display: block;
+    display: flex;
     color: inherit;
-    transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.katalog-card-link:hover {
     text-decoration: none !important;
-    color: inherit !important;
+    min-width: 0;
 }
 
 .katalog-card {
-    background: #ffffff !important;
-    border: 1px solid #e2e8f0 !important;
-    border-radius: 20px !important;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03) !important;
-    overflow: hidden !important;
-    height: 100% !important;
-    display: flex !important;
-    flex-direction: column !important;
-    transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 14px;
+    box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04);
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
     position: relative;
 }
 
-.katalog-card-link:hover .katalog-card {
-    transform: translateY(-6px) !important;
-    box-shadow: 0 16px 36px rgba(37, 99, 235, 0.08), 0 4px 12px rgba(0, 0, 0, 0.04) !important;
-    border-color: #cbd5e1 !important;
+@media (hover: hover) {
+    .katalog-card-link:hover .katalog-card {
+        border-color: #5417D7;
+        box-shadow: 0 10px 24px rgba(17, 24, 39, 0.08);
+    }
 }
 
-/* Thumbnail Container (16:10 aspect ratio) */
 .katalog-thumbnail-wrapper {
-    width: 100% !important;
-    aspect-ratio: 16 / 10 !important;
-    background-color: #f8fafc !important;
-    position: relative !important;
-    overflow: hidden !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    border-bottom: 1px solid #f1f5f9 !important;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    background-color: #F3F4F6;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-bottom: 1px solid #F1F5F9;
 }
 
 .katalog-thumbnail-img {
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-    transition: transform 0.4s ease !important;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
 }
 
-.katalog-card-link:hover .katalog-thumbnail-img {
-    transform: scale(1.04) !important;
-}
-
-/* Vector Placeholder */
 .katalog-thumbnail-placeholder {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    width: 100% !important;
-    height: 100% !important;
-    background: linear-gradient(135deg, #e0f2fe 0%, #dbeafe 100%) !important;
-    gap: 6px !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 8px;
+    background: #F3F4F6;
+    color: #4B5563;
+    gap: 4px;
 }
 
 .placeholder-label {
-    font-size: 0.65rem !important;
-    font-weight: 800 !important;
-    letter-spacing: 1px !important;
-    color: #64748b !important;
-    text-transform: uppercase !important;
+    display: none;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #4B5563;
 }
 
-/* Overlaid Badges */
+@media (min-width: 640px) {
+    .placeholder-label {
+        display: block;
+    }
+}
+
 .katalog-badge-top-left {
-    position: absolute !important;
-    top: 12px !important;
-    left: 12px !important;
-    z-index: 2 !important;
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 2;
 }
 
 .badge-type-pill {
-    background: #1e293b !important;
-    color: #ffffff !important;
-    font-size: 0.68rem !important;
-    font-weight: 800 !important;
-    padding: 3px 10px !important;
-    border-radius: 999px !important;
-    letter-spacing: 0.5px !important;
-    text-transform: uppercase !important;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2) !important;
-    display: inline-block !important;
+    background: #111827;
+    color: #FFFFFF;
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    display: inline-block;
 }
 
 .katalog-badge-bottom-right {
-    position: absolute !important;
-    bottom: 10px !important;
-    right: 10px !important;
-    z-index: 2 !important;
+    position: absolute;
+    bottom: 8px;
+    right: 8px;
+    z-index: 2;
 }
 
 .badge-duration-pill {
-    background: #059669 !important;
-    color: #ffffff !important;
-    font-size: 0.72rem !important;
-    font-weight: 700 !important;
-    padding: 3px 8px !important;
-    border-radius: 6px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 4px !important;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15) !important;
+    background: #15803D;
+    color: #FFFFFF;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
 }
 
-/* Card Body */
 .katalog-card-body {
-    padding: 16px 18px 18px !important;
-    display: flex !important;
-    flex-direction: column !important;
-    flex-grow: 1 !important;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+    min-width: 0;
+}
+
+@media (min-width: 640px) {
+    .katalog-card-body {
+        padding: 14px 16px 16px;
+    }
 }
 
 .katalog-store-name {
-    font-size: 0.75rem !important;
-    font-weight: 600 !important;
-    color: #64748b !important;
-    margin-bottom: 6px !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    line-height: 1.2 !important;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #4B5563;
+    margin-bottom: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .katalog-product-title {
-    color: #0f172a !important;
-    font-size: 0.98rem !important;
-    font-weight: 800 !important;
-    line-height: 1.38 !important;
-    margin-bottom: 16px !important;
-    display: -webkit-box !important;
-    -webkit-line-clamp: 2 !important;
-    -webkit-box-orient: vertical !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    min-height: 2.7em !important;
-    transition: color 0.2s ease !important;
+    color: #111827;
+    font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.35;
+    margin-bottom: 12px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 2.7em;
 }
 
-.katalog-card-link:hover .katalog-product-title {
-    color: #2563eb !important;
+@media (min-width: 640px) {
+    .katalog-product-title {
+        font-size: 0.98rem;
+    }
 }
 
-/* Card Footer */
 .katalog-card-footer {
-    margin-top: auto !important;
-    display: flex !important;
-    align-items: flex-end !important;
-    justify-content: space-between !important;
-    gap: 8px !important;
+    margin-top: auto;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
 }
 
 .katalog-price-block {
-    display: flex !important;
-    flex-direction: column !important;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
 }
 
 .katalog-price-label {
-    font-size: 0.72rem !important;
-    font-weight: 500 !important;
-    color: #94a3b8 !important;
-    line-height: 1 !important;
-    margin-bottom: 3px !important;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #4B5563;
+    line-height: 1.1;
+    margin-bottom: 2px;
 }
 
 .katalog-price-value {
-    font-size: 1.12rem !important;
-    font-weight: 800 !important;
-    color: #2563eb !important;
-    line-height: 1 !important;
-    letter-spacing: -0.3px !important;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: #5417D7;
+    line-height: 1.15;
+}
+
+@media (min-width: 640px) {
+    .katalog-price-value {
+        font-size: 1.1rem;
+    }
 }
 
 .katalog-rating-pill {
-    background: #fffdf0 !important;
-    border: 1px solid #fef08a !important;
-    color: #b45309 !important;
-    padding: 4px 9px !important;
-    border-radius: 8px !important;
-    font-size: 0.8rem !important;
-    font-weight: 800 !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 4px !important;
-    box-shadow: 0 1px 2px rgba(217, 119, 6, 0.04) !important;
-    flex-shrink: 0 !important;
-}
-
-.katalog-rating-pill .bi-star-fill {
-    color: #f59e0b !important;
-    font-size: 0.76rem !important;
-}
-
-/* RESPONSIVE */
-@media (max-width: 768px) {
-    .shop-header-title { font-size: 1.4rem; padding-left: 10px; border-width: 3px; }
-    .shop-header-title span { font-size: 1.1rem !important; }
-    .mono-search-input { padding: 10px 14px !important; font-size: 0.85rem !important; }
-    .mono-search-btn { padding: 0 16px !important; font-size: 0.8rem !important; }
-    .katalog-card-body { padding: 12px 14px 14px !important; }
-    .katalog-product-title { font-size: 0.9rem !important; margin-bottom: 12px !important; }
-    .katalog-price-value { font-size: 1rem !important; }
-}
-
-@media (max-width: 480px) {
-    .shop-header-title { font-size: 1.25rem; }
-    .shop-header-title span { display: block; margin-top: 4px; }
-    .mono-search-input { width: 100%; border-radius: 8px !important; border-bottom: none !important; }
-    .mono-search-btn { width: 100%; border-radius: 8px !important; padding: 12px !important; }
-    form .d-flex { flex-direction: column; }
+    background: #FEF3C7;
+    color: #92400E;
+    padding: 3px 7px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
 }

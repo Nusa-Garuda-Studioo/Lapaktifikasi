@@ -328,6 +328,24 @@ class PembayaranController extends Controller
         }
     }
 
+    public function checkoutFee(Request $request, string $order_id)
+    {
+        abort_unless(config('features.checkout_breakdown'), 404);
+        $order = \App\Models\Pembelian::where('order_id', $order_id)->firstOrFail();
+        $this->authorize('view', $order);
+        $validated = $request->validate(['channel' => ['required', 'string', 'regex:/^[A-Za-z0-9_]{1,30}$/']]);
+        $gateway = new \App\Services\Gateways\TriPayGateway();
+        try {
+            $fee = $gateway->calculateCustomerFee($validated['channel'], (int) $order->harga_saat_beli);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Biaya gateway belum tersedia.'], 503);
+        }
+        if ($fee === null) {
+            return response()->json(['message' => 'Biaya gateway belum tersedia.'], 503);
+        }
+        return response()->json(['fee' => $fee, 'total' => (int) $order->harga_saat_beli + $fee]);
+    }
+
     public function download_bukti_pembayaran(string $order_id)
     {
         $user = Auth::user();

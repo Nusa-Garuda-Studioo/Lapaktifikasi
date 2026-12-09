@@ -12,7 +12,7 @@
 @push('schema')
 <script type="application/ld+json">
 {
-  "{{ '@context' }}": "https://schema.org",
+  "@@context": "https://schema.org",
   "@type": "CollectionPage",
   "name": "Berita & Informasi Lapaktifikasi",
   "description": "Kumpulan artikel, panduan, dan berita seputar produk digital dan akun premium.",

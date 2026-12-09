@@ -1,15 +1,102 @@
-/* Seller Dashboard Page Specific Styles */
+/* Seller Dashboard Page Specific Styles (Light Brand — DESIGN.md) */
 .seller-filter-card {
     background-color: #ffffff;
-    border-radius: 1rem;
-    border: 1px solid #f3f4f6;
-    padding: 1rem 1.25rem;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    border-radius: 14px;
+    border: 1px solid #e5e7eb;
+    padding: 1rem;
+    box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04);
+}
+
+@media (min-width: 768px) {
+    .seller-filter-card {
+        padding: 1rem 1.25rem;
+    }
+}
+
+.seller-filter-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+@media (min-width: 768px) {
+    .seller-filter-form {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+    }
+}
+
+.seller-filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+@media (min-width: 640px) {
+    .seller-filter-group {
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+    }
 }
 
 .seller-filter-input {
-    border-radius: 0.5rem;
-    border: 1px solid #d1d5db;
-    padding: 0.4rem 0.75rem;
+    border-radius: 10px;
+    border: 1.5px solid #cbd5e1;
+    padding: 0.5rem 0.75rem;
     font-size: 0.875rem;
+    min-height: 44px;
+    background: #ffffff;
+    color: #111827;
+    width: 100%;
+}
+
+@media (min-width: 640px) {
+    .seller-filter-input {
+        width: auto;
+    }
+}
+
+.seller-filter-input:focus {
+    border-color: #5417d7;
+    box-shadow: 0 0 0 3px rgba(84, 23, 215, 0.14);
+}
+
+.seller-custom-dates {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+@media (min-width: 640px) {
+    .seller-custom-dates {
+        flex-direction: row;
+        align-items: center;
+    }
+}
+
+.seller-filter-submit {
+    min-height: 44px;
+    padding: 0 20px;
+    border-radius: 10px;
+    background: #5417d7;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.85rem;
+    border: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+    width: 100%;
+}
+
+@media (min-width: 768px) {
+    .seller-filter-submit {
+        width: auto;
+    }
+}
+
+.seller-filter-submit:hover {
+    background: #4312ad;
 }

@@ -1,10 +1,11 @@
 <div class="flex flex-col justify-between h-full">
     <div>
+        @if(empty($hideBrandHeader))
         <!-- Sidebar Brand Logo Header -->
         <div class="logo flex flex-row items-center justify-start gap-x-2 mb-8 px-2">
             <a href="{{ url('/dashboard') }}" class="flex items-center gap-x-2">
                 @if(isset($websiteSettings) && $websiteSettings->logo_path)
-                    <img src="{{ asset($websiteSettings->logo_path) }}" alt="{{ $websiteSettings->site_name }}" class="h-10 max-w-[200px] w-auto object-contain">
+                    <img src="{{ \App\Support\MediaUrl::optimized($websiteSettings->logo_path) }}" alt="{{ $websiteSettings->site_name }}" class="h-10 max-w-[200px] w-auto object-contain">
                 @else
                     <svg id="logo-85" width="36" height="36" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path class="ccustom" fill-rule="evenodd" clip-rule="evenodd"
@@ -17,6 +18,7 @@
                 @endif
             </a>
         </div>
+        @endif
 
         <div class="flex flex-col gap-y-7">
             <!-- GENERAL SECTION -->

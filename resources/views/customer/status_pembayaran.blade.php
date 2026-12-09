@@ -44,10 +44,8 @@
     }
 @endphp
 
-<div class="container status-container my-4 text-center" id="status-card-container" data-order-id="{{ $orderId }}" data-status="{{ $status }}">
-    <div class="row justify-content-center">
-        <div class="col-md-8 col-lg-7">
-            <div class="status-card">
+<div class="status-container my-2 text-center" id="status-card-container" data-order-id="{{ $orderId }}" data-status="{{ $status }}">
+    <div class="status-card">
                 
                 <div class="status-icon-wrapper">
                     <i class="bi {{ $iconClass }}"></i>
@@ -137,8 +135,6 @@
                 </div>
                 
             </div>
-        </div>
-    </div>
 </div>
 
 <script>

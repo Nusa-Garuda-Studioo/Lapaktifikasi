@@ -25,7 +25,7 @@ class TelegramLinkService
 
         $plainToken = bin2hex(random_bytes(16));
         $tokenHash = hash('sha256', $plainToken);
-        $expiresAt = now()->addMinutes(15);
+        $expiresAt = now()->addMinutes(10);
 
         TelegramLinkToken::create([
             'user_id' => $user->id,
@@ -67,7 +67,7 @@ class TelegramLinkService
         }
 
         if ($linkToken->isExpired()) {
-            throw new TelegramLinkException('Token penautan sudah kedaluwarsa (masa berlaku 15 menit). Silakan buat tautan baru melalui website Lapaktifikasi.');
+            throw new TelegramLinkException('Token penautan sudah kedaluwarsa. Silakan buat tautan baru melalui website Lapaktifikasi.');
         }
 
         // Cek apakah chatId sudah tertaut ke user lain
@@ -80,10 +80,14 @@ class TelegramLinkService
         }
 
         return DB::transaction(function () use ($linkToken, $chatId, $username) {
+            $linkToken = TelegramLinkToken::whereKey($linkToken->id)->lockForUpdate()->first();
+            if (!$linkToken || $linkToken->isUsed() || $linkToken->isExpired()) {
+                throw new TelegramLinkException('Token penautan tidak berlaku atau sudah digunakan.');
+            }
             /** @var User $user */
             $user = $linkToken->user()->lockForUpdate()->first();
 
-            if (!$user) {
+            if (!$user || $user->is_banned) {
                 throw new TelegramLinkException('Data pengguna terkait token ini tidak ditemukan.');
             }
 

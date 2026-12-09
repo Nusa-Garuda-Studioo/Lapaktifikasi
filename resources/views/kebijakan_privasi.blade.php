@@ -11,7 +11,7 @@
 @push('schema')
 <script type="application/ld+json">
 {
-  "{{ '@context' }}": "https://schema.org",
+  "@@context": "https://schema.org",
   "@type": "BreadcrumbList",
   "itemListElement": [
     {
@@ -35,7 +35,6 @@
     <!-- HEADER -->
     <header class="page-header">
         <div class="container-custom">
-            <div class="page-badge"><i class="bi bi-shield-lock-fill"></i> Kebijakan Privasi</div>
             <h1 class="page-title">Kebijakan Privasi</h1>
             <p class="page-subtitle">Komitmen kami terhadap perlindungan dan kerahasiaan data pengguna di {{ isset($websiteSettings) && $websiteSettings->site_name ? $websiteSettings->site_name : 'Lapaktifikasi' }}</p>
         </div>

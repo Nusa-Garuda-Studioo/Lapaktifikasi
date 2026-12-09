@@ -15,17 +15,17 @@
     <link rel="icon" type="image/png"
         href="{{ isset($websiteSettings) && $websiteSettings->favicon_path ? asset($websiteSettings->favicon_path) : asset('assets/img/favicon.png') }}">
 
-    <!-- Above-The-Fold Critical CSS (Inlined for instant FCP/LCP & 0 Render Blocking) -->
+    <!-- Above-The-Fold Critical CSS (Inlined & synced with landing-bundle for 0 CLS / 0 Render Blocking) -->
     @include('partials.landing.critical_css')
 
     <!-- Third-party Preconnect & DNS Prefetch -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" media="print" onload="this.media='all'">
     <noscript>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700;800&display=swap">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap">
     </noscript>
 
     <!-- Bootstrap Icons (Non-blocking Async Loading) -->
@@ -35,7 +35,7 @@
     </noscript>
 
     <!-- Bundled Modular Styles (Non-blocking Async Loading) -->
-    <link rel="preload" href="{{ asset('css/landing/landing-bundle.min.css') }}?v={{ file_exists(public_path('css/landing/landing-bundle.min.css')) ? filemtime(public_path('css/landing/landing-bundle.min.css')) : time() }}" as="style" onload="this.onload=null;this.rel='stylesheet'">
+    <link rel="preload" href="{{ asset('css/landing/landing-bundle.min.css') }}?v={{ file_exists(public_path('css/landing/landing-bundle.min.css')) ? filemtime(public_path('css/landing/landing-bundle.min.css')) : 1 }}" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript>
         <link rel="stylesheet" href="{{ asset('css/landing/landing-bundle.min.css') }}">
     </noscript>
@@ -52,19 +52,13 @@
 </head>
 
 <body>
-    <!-- Ambient Background Blobs & Grid Pattern -->
-    <div class="bg-blobs">
-        <div class="blob blob-1"></div>
-        <div class="blob blob-2"></div>
-        <div class="blob blob-3"></div>
-    </div>
-    <div class="bg-grid"></div>
+    <a href="#main-content" class="skip-link">Lewati ke konten utama</a>
 
     <!-- Unified Navbar & Mobile Navigation Drawer -->
     @include('partials.landing.navbar')
 
     <!-- Main Page Content -->
-    <main>
+    <main id="main-content">
         @yield('content')
     </main>
 
@@ -75,7 +69,7 @@
     @include('partials.landing.login_modal')
 
     <!-- Landing Interactive JavaScript (Deferred) -->
-    <script src="{{ asset('js/landing.js') }}" defer></script>
+    <script src="{{ asset('js/landing.js') }}?v={{ file_exists(public_path('js/landing.js')) ? filemtime(public_path('js/landing.js')) : 1 }}" defer></script>
 
     <!-- Page Specific Scripts -->
     @stack('scripts')

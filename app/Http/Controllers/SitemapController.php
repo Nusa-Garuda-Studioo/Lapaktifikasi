@@ -6,7 +6,6 @@ use Illuminate\Http\Response;
 use App\Models\Produk;
 use App\Models\Toko;
 use App\Models\News;
-use Illuminate\Support\Str;
 
 class SitemapController extends Controller
 {
@@ -21,49 +20,41 @@ class SitemapController extends Controller
         $staticPages = [
             [
                 'loc' => url('/'),
-                'lastmod' => now()->startOfDay()->toAtomString(),
                 'changefreq' => 'daily',
                 'priority' => '1.0'
             ],
             [
                 'loc' => url('/katalog'),
-                'lastmod' => now()->startOfDay()->toAtomString(),
                 'changefreq' => 'daily',
                 'priority' => '0.9'
             ],
             [
                 'loc' => url('/news'),
-                'lastmod' => now()->startOfDay()->toAtomString(),
                 'changefreq' => 'daily',
                 'priority' => '0.8'
             ],
             [
                 'loc' => url('/daftar_toko'),
-                'lastmod' => now()->startOfDay()->toAtomString(),
                 'changefreq' => 'weekly',
                 'priority' => '0.7'
             ],
             [
                 'loc' => url('/join-partner'),
-                'lastmod' => now()->startOfWeek()->toAtomString(),
                 'changefreq' => 'monthly',
                 'priority' => '0.5'
             ],
             [
                 'loc' => url('/daftar-jadi-seller'),
-                'lastmod' => now()->startOfWeek()->toAtomString(),
                 'changefreq' => 'monthly',
                 'priority' => '0.5'
             ],
             [
                 'loc' => url('/syarat-ketentuan'),
-                'lastmod' => now()->startOfMonth()->toAtomString(),
                 'changefreq' => 'monthly',
                 'priority' => '0.4'
             ],
             [
                 'loc' => url('/kebijakan-privasi'),
-                'lastmod' => now()->startOfMonth()->toAtomString(),
                 'changefreq' => 'monthly',
                 'priority' => '0.4'
             ],
@@ -73,24 +64,24 @@ class SitemapController extends Controller
             $urls[] = $page;
         }
 
-        // 2. Active Products (Shopee-Style Product URLs)
+        // 2. Halaman kategori katalog
+        foreach (['premium', 'digital'] as $kategori) {
+            $urls[] = [
+                'loc' => route('premium.katalog', ['kategori' => $kategori]),
+                'changefreq' => 'daily',
+                'priority' => '0.9',
+            ];
+        }
+
+        // 3. Produk publik dan toko yang punya produk
         try {
-            $products = Produk::where('status', 'aktif')->with('toko')->get();
+            $products = Produk::publik()->with('toko')->get();
             foreach ($products as $product) {
-                $storeSlug = $product->toko && !empty($product->toko->slug) 
-                    ? $product->toko->slug 
-                    : ($product->toko ? Str::slug($product->toko->nama_toko) : 'store');
-                
-                $productSlug = Str::slug($product->nama_produk) . '-' . $product->id_produk;
-                $productUrl = url('/toko/' . $storeSlug . '/produk/' . $productSlug);
-
-                $lastmod = $product->updated_at ? $product->updated_at->toAtomString() : now()->toAtomString();
-
                 $itemData = [
-                    'loc' => $productUrl,
-                    'lastmod' => $lastmod,
+                    'loc' => $product->url_publik,
+                    'lastmod' => $product->updated_at?->toAtomString(),
                     'changefreq' => 'weekly',
-                    'priority' => '0.9'
+                    'priority' => '0.9',
                 ];
 
                 if (!empty($product->gambar)) {
@@ -100,25 +91,22 @@ class SitemapController extends Controller
 
                 $urls[] = $itemData;
             }
-        } catch (\Throwable $e) {
-            // Safe fallback if table issue
-        }
 
-        // 3. Active Stores / Toko
-        try {
-            $stores = Toko::where('status', 'aktif')->get();
+            $stores = Toko::where('status', 'aktif')
+                ->where('is_banned', false)
+                ->whereIn('id_toko', $products->pluck('id_toko')->unique())
+                ->whereNotNull('slug')
+                ->get();
             foreach ($stores as $store) {
-                if (!empty($store->slug)) {
-                    $urls[] = [
-                        'loc' => url('/toko/' . $store->slug . '/produk'),
-                        'lastmod' => $store->updated_at ? $store->updated_at->toAtomString() : now()->toAtomString(),
-                        'changefreq' => 'weekly',
-                        'priority' => '0.7'
-                    ];
-                }
+                $urls[] = [
+                    'loc' => route('premium.katalog', ['toko' => $store->slug]),
+                    'lastmod' => $store->updated_at?->toAtomString(),
+                    'changefreq' => 'weekly',
+                    'priority' => '0.7',
+                ];
             }
         } catch (\Throwable $e) {
-            // Safe fallback
+            report($e);
         }
 
         // 4. Published News / Berita

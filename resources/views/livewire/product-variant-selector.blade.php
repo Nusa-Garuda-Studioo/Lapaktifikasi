@@ -105,15 +105,6 @@
         <!-- 5. Tombol Aksi (Desktop Layout) -->
         <!-- Mencegah Race Condition dengan wire:loading.attr="disabled" -->
         <div class="shopee-action-row">
-            <button type="button" 
-                    class="shopee-btn-cart" 
-                    onclick="addToCartMock()"
-                    wire:loading.attr="disabled"
-                    wire:target="selectVariant, selectTipe, incrementQty, decrementQty"
-                    {{ (!$selectedVariantId || !$isAvailable) ? 'disabled' : '' }}>
-                <i class="bi bi-cart-plus-fill" style="font-size: 1.15rem;"></i> Masukkan Keranjang
-            </button>
-
             <button type="submit" 
                     class="shopee-btn-buy" 
                     id="livewire-btn-buy"

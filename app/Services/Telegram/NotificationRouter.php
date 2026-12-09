@@ -570,69 +570,15 @@ class NotificationRouter
             'seller_user' => null,
         ];
 
-        // 1. Cek dari assigned_to jika ada dan merupakan seller
-        if ($laporan->assigned_to) {
-            $assignedUser = User::find($laporan->assigned_to);
-            if ($assignedUser && $assignedUser->isSeller()) {
-                $context['seller_user'] = $assignedUser;
-                $context['toko_nama'] = $assignedUser->toko?->nama_toko;
-            }
-        }
-
-        // 2. Deteksi order ID dari judul atau deskripsi tiket
-        $combinedText = $laporan->judul . ' ' . $laporan->deskripsi;
-        if (preg_match('/(INV-[A-Z0-9]+|[0-9A-Z]{20,30})/i', $combinedText, $matches)) {
-            $orderId = $matches[1];
-            $context['order_id'] = $orderId;
-
-            // Cari pembelian premium
-            $pembelian = Pembelian::with('varianLayanan.tipeLayanan.produk.toko.user')
-                ->where('order_id', $orderId)
-                ->first();
-
-            if ($pembelian) {
-                $produk = $pembelian->varianLayanan?->tipeLayanan?->produk;
-                $toko = $produk?->toko;
-                if ($toko) {
-                    $context['toko_nama'] = $toko->nama_toko;
-                    $context['seller_user'] = $context['seller_user'] ?: $toko->user;
-                }
-                if ($produk) {
-                    $context['produk_nama'] = $produk->nama_produk;
-                    $context['kategori'] = $produk->kategori;
-                }
-            } else {
-                // Cari order legacy
-                $legacy = BeliProdukModel::with('toko.user')
-                    ->where('order_id', $orderId)
-                    ->first();
-                if ($legacy && $legacy->toko) {
-                    $context['toko_nama'] = $legacy->toko->nama_toko;
-                    $context['seller_user'] = $context['seller_user'] ?: $legacy->toko->user;
-                }
-            }
-        }
-
-        // 3. Fallback: jika seller belum terdeteksi, gunakan pesanan terbaru dari customer
-        if (!$context['seller_user'] && $laporan->user_id) {
-            $latestPembelian = Pembelian::with('varianLayanan.tipeLayanan.produk.toko.user')
-                ->whereHas('pembayaran', fn($q) => $q->where('status', 'success'))
-                ->where('id_customer', $laporan->user_id)
-                ->latest()
-                ->first();
-
-            if ($latestPembelian) {
-                $produk = $latestPembelian->varianLayanan?->tipeLayanan?->produk;
-                $toko = $produk?->toko;
-                if ($toko) {
-                    $context['toko_nama'] = $context['toko_nama'] ?: $toko->nama_toko;
-                    $context['seller_user'] = $toko->user;
-                }
-                if ($produk) {
-                    $context['produk_nama'] = $context['produk_nama'] ?: $produk->nama_produk;
-                    $context['kategori'] = $context['kategori'] ?: $produk->kategori;
-                }
-            }
+        $order = $laporan->pembelian()->with(['customer', 'varianLayanan.tipeLayanan.produk.toko.user'])->first();
+        if ($order && $order->customer && (int) $order->customer->user_id === (int) $laporan->user_id) {
+            $produk = $order->varianLayanan?->tipeLayanan?->produk;
+            $toko = $produk?->toko;
+            $context['order_id'] = $order->order_id;
+            $context['produk_nama'] = $produk?->nama_produk;
+            $context['kategori'] = $produk?->kategori;
+            $context['toko_nama'] = $toko?->nama_toko;
+            $context['seller_user'] = $toko?->user;
         }
 
         return $context;

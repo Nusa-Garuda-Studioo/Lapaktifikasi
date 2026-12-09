@@ -403,24 +403,6 @@ class FlowHandler
      */
     public function isAuthorizedForTicket(Laporan $laporan, User $user): bool
     {
-        if ($user->isAdmin()) {
-            return true;
-        }
-
-        if ($laporan->user_id === $user->id) {
-            return true;
-        }
-
-        if ($laporan->assigned_to === $user->id) {
-            return true;
-        }
-
-        $context = app(NotificationRouter::class)->resolveTicketContext($laporan);
-        $seller = $context['seller_user'] ?? null;
-        if ($seller && $seller->id === $user->id) {
-            return true;
-        }
-
-        return false;
+        return app(\App\Services\Laporan\TicketAccess::class)->canView($user, $laporan);
     }
 }

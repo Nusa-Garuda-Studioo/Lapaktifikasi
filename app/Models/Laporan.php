@@ -25,6 +25,8 @@ class Laporan extends Model
         'sla_reminder_sent_at',
         'escalated_at',
         'telegram_topic_id',
+        'id_pembelian',
+        'selesai_at',
     ];
 
     protected function casts(): array
@@ -35,12 +37,23 @@ class Laporan extends Model
             'sla_reminder_sent_at' => 'datetime',
             'escalated_at' => 'datetime',
             'telegram_topic_id' => 'integer',
+            'selesai_at' => 'datetime',
         ];
     }
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function pembelian(): BelongsTo
+    {
+        return $this->belongsTo(Pembelian::class, 'id_pembelian', 'id_pembelian');
+    }
+
+    public function balasan(): HasMany
+    {
+        return $this->hasMany(LaporanBalasan::class, 'laporan_id');
     }
 
     public function assignedTo(): BelongsTo

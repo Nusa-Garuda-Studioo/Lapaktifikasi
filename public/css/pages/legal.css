@@ -1,62 +1,46 @@
 /**
- * Page Styles: Legal Pages (Kebijakan Privasi & Syarat Ketentuan)
+ * Page Styles: Legal Pages (Kebijakan Privasi & Syarat Ketentuan) - DESIGN.md
  */
 
-/* PAGE HEADER */
 .page-header {
-    padding: 150px 0 50px;
+    padding: 110px 0 36px;
     text-align: center;
     position: relative;
     z-index: 1;
 }
 
-.page-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    background: rgba(0, 0, 0, 0.05);
-    color: #000000;
-    font-size: 0.8rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    padding: 7px 18px;
-    border-radius: 50px;
-    margin-bottom: 16px;
-    border: 1px solid rgba(0, 0, 0, 0.08);
-}
-
 .page-title {
     font-family: 'Space Grotesk', sans-serif;
-    font-size: clamp(2.2rem, 4.5vw, 3.2rem);
+    font-size: clamp(1.75rem, 4vw, 2.75rem);
     font-weight: 800;
-    color: #000000;
-    letter-spacing: -1px;
-    margin-bottom: 12px;
+    color: #111827;
+    letter-spacing: -0.025em;
+    margin-bottom: 10px;
     line-height: 1.2;
 }
 
 .page-subtitle {
     color: var(--text-muted);
-    font-size: 1.05rem;
-    max-width: 650px;
+    font-size: clamp(0.95rem, 1.4vw, 1.05rem);
+    max-width: 620px;
     margin: 0 auto;
+    line-height: 1.65;
 }
 
-/* LEGAL CONTENT CONTAINER */
 .legal-content {
-    background: #ffffff;
-    border: 1px solid rgba(0, 0, 0, 0.09);
-    border-radius: var(--radius-lg);
-    padding: 50px 60px;
-    margin-bottom: 90px;
-    box-shadow: var(--shadow-float);
-    position: relative;
-    z-index: 1;
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 18px;
+    padding: 40px 44px;
+    margin-bottom: 64px;
+    box-shadow: var(--shadow-sm);
+    max-width: 900px;
+    margin-left: auto;
+    margin-right: auto;
 }
 
 .legal-section {
-    margin-bottom: 38px;
+    margin-bottom: 30px;
 }
 
 .legal-section:last-child {
@@ -65,84 +49,63 @@
 
 .legal-section h3 {
     font-family: 'Space Grotesk', sans-serif;
-    font-size: 1.35rem;
-    font-weight: 800;
-    color: #000000;
-    margin-bottom: 14px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    letter-spacing: -0.3px;
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #111827;
+    margin-bottom: 10px;
 }
 
 .legal-section p {
     color: var(--text-muted);
-    margin-bottom: 14px;
-    font-size: 0.98rem;
-    line-height: 1.75;
+    margin-bottom: 12px;
+    font-size: 0.95rem;
+    line-height: 1.7;
 }
 
 .legal-section ul {
     list-style: none;
     padding: 0;
-    margin: 0 0 14px 0;
+    margin: 0 0 12px;
 }
 
 .legal-section li {
     position: relative;
-    padding-left: 26px;
-    margin-bottom: 10px;
+    padding-left: 22px;
+    margin-bottom: 8px;
     color: var(--text-muted);
-    font-size: 0.96rem;
+    font-size: 0.94rem;
     line-height: 1.65;
 }
 
 .legal-section li::before {
-    content: "\F287";
-    font-family: "bootstrap-icons";
+    content: "";
     position: absolute;
-    left: 0;
-    top: 2px;
-    color: #000000;
-    font-size: 0.85rem;
+    left: 4px;
+    top: 10px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
 }
 
 .legal-section a {
-    color: #000000;
-    font-weight: 600;
+    color: var(--accent);
+    font-weight: 700;
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: 2px;
 }
 
-.legal-updated {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    background: #fafafa;
-    border: 1px solid #e5e5e5;
-    padding: 8px 16px;
-    border-radius: 10px;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    margin-bottom: 30px;
-}
-
-.legal-updated i {
-    color: #000000;
-}
-
-/* RESPONSIVE LEGAL */
 @media (max-width: 768px) {
     .page-header {
-        padding: 120px 0 35px;
+        padding: 92px 0 28px;
     }
 
     .legal-content {
-        padding: 30px 20px;
-        margin-bottom: 50px;
+        padding: 24px 18px;
+        margin-bottom: 40px;
     }
 
     .legal-section h3 {
-        font-size: 1.2rem;
+        font-size: 1.1rem;
     }
 }

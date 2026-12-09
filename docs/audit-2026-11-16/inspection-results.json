@@ -1,0 +1,73 @@
+﻿{
+    "routes": 290,
+    "php_files": 414,
+    "blade_files": 117,
+    "missing_actions": [
+        [
+            "admin/news/{news}",
+            "App\\Http\\Controllers\\AdminNewsController@show"
+        ],
+        [
+            "proses_lupa_password",
+            "App\\Http\\Controllers\\AuthController@proses_lupa_password"
+        ]
+    ],
+    "missing_named_routes": [
+        [
+            "resources/views/premium_admin/produk/index.blade.php",
+            64,
+            "premium.produk.update"
+        ],
+        [
+            "resources/views/premium_admin/produk/index.blade.php",
+            119,
+            "premium.produk.store"
+        ]
+    ],
+    "missing_views": [
+        [
+            "app/Http/Controllers/ProductDigitalController.php",
+            286,
+            "produk_digital.produk_terjual"
+        ]
+    ],
+    "blade_errors": [],
+    "php_errors": [],
+    "missing_literal_assets": [
+        [
+            "resources/views/errors/maintenance.blade.php",
+            7,
+            "assets/css/bootstrap.min.css"
+        ],
+        [
+            "resources/views/welcome.blade.php",
+            448,
+            "assets/img/categories/source-code.webp"
+        ],
+        [
+            "resources/views/welcome.blade.php",
+            450,
+            "assets/img/categories/source-code.png"
+        ],
+        [
+            "resources/views/welcome.blade.php",
+            471,
+            "assets/img/categories/spotify-netflix.webp"
+        ],
+        [
+            "resources/views/welcome.blade.php",
+            473,
+            "assets/img/categories/spotify-netflix.png"
+        ]
+    ],
+    "package_versions": {
+        "laravel/framework": "13.x-dev",
+        "phpseclib/phpseclib": "4.0.2",
+        "symfony/http-foundation": "v8.1.10",
+        "symfony/http-kernel": "v8.1.10",
+        "symfony/routing": "v8.1.10"
+    },
+    "api_middleware_group": [
+        "Illuminate\\Routing\\Middleware\\SubstituteBindings"
+    ]
+}

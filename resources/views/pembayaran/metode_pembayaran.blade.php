@@ -4,7 +4,7 @@
 
 @section('content')
 
-<div class="container mb-3">
+<div class="max-w-3xl mx-auto mb-3">
 
     @if($success = Session::get('success'))
     <script>
@@ -41,6 +41,20 @@
                         <p class="mb-1"><strong>Varian Layanan:</strong> {{ $varian->tipeLayanan->nama_tipe }} - {{ $varian->nama_varian }}</p>
                         <p class="mb-0"><strong>Total Tagihan:</strong> Rp {{ number_format($pembelian->harga_saat_beli, 0, ',', '.') }}</p>
                     </div>
+                    @if(config('features.checkout_breakdown'))
+                    @php
+                        $diskonPesanan = (float) ($pembelian->nominal_diskon ?? 0);
+                        $tripayRincian = $tripayActiveDetail['raw_response'] ?? [];
+                        $biayaAdmin = $tripayRincian['fee_customer'] ?? null;
+                    @endphp
+                    <div class="border rounded p-3 mb-3" aria-label="Rincian biaya">
+                        <h5>Rincian biaya</h5>
+                        <div>Harga varian saat checkout: Rp {{ number_format((float) $pembelian->harga_saat_beli + $diskonPesanan, 0, ',', '.') }}</div>
+                        <div>Diskon voucher: Rp {{ number_format($diskonPesanan, 0, ',', '.') }}</div>
+                        <div>Biaya admin gateway: <span id="breakdown-fee">{{ is_numeric($biayaAdmin) ? 'Rp ' . number_format((float) $biayaAdmin, 0, ',', '.') : 'Dihitung setelah memilih metode pembayaran' }}</span></div>
+                        <div>Total bayar: <span id="breakdown-total">{{ is_numeric($tripayRincian['amount'] ?? null) ? 'Rp ' . number_format((float) $tripayRincian['amount'], 0, ',', '.') : 'Menunggu informasi gateway' }}</span></div>
+                    </div>
+                    @endif
                     
                     <div class="alert alert-warning text-center my-3">
                         <h6 class="mb-1"><i class="bi bi-clock-history mx-1"></i>Sisa Waktu Pembayaran</h6>
@@ -287,11 +301,15 @@
                         </div>
                         @endif
 
-                        <a href="{{url('/menu_produk')}}" class="btn btn-danger mt-3 me-3">Kembali</a>
-                        <button type="button" id="pay-button" class="btn btn-success mt-3 float-right">
-                            <span id="pay-text">Pilih Pembayaran</span>
-                            <span id="pay-loading" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
-                        </button>
+                        <div class="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 mt-4 pt-3 border-t border-gray-200">
+                            <a href="{{ url('/katalog') }}" class="w-full sm:w-auto min-h-[46px] px-5 py-2.5 rounded-xl border border-gray-300 bg-white hover:bg-gray-100 text-[#111827] font-bold text-sm inline-flex items-center justify-center no-underline">
+                                <i class="bi bi-arrow-left mr-1.5" aria-hidden="true"></i> Kembali
+                            </a>
+                            <button type="button" id="pay-button" class="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-[#5417D7] hover:bg-[#4312AD] text-white font-bold text-sm border-0 cursor-pointer inline-flex items-center justify-center gap-2">
+                                <span id="pay-text">Lanjutkan Pembayaran</span>
+                                <span id="pay-loading" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                            </button>
+                        </div>
                     @endif
                 </div>
             </div>
@@ -339,6 +357,32 @@
 <script>
     const gatewaySelect = document.getElementById("metode_pembayaran");
     const tripayContainer = document.getElementById("tripay-channel-container");
+
+    @if(config('features.checkout_breakdown'))
+    const feeChannel = document.getElementById('tripay_channel');
+    let feeRequest = 0;
+    function updateCheckoutFee() {
+        const current = ++feeRequest;
+        const feeText = document.getElementById('breakdown-fee');
+        const totalText = document.getElementById('breakdown-total');
+        feeText.textContent = 'Dihitung setelah memilih metode pembayaran';
+        totalText.textContent = 'Menunggu informasi gateway';
+        if (!gatewaySelect || gatewaySelect.value !== 'tripay' || !feeChannel) return;
+        const url = new URL(@json(route('metode_pembayaran.fee', $pembelian->order_id)));
+        url.searchParams.set('channel', feeChannel.value);
+        fetch(url, {headers: {'Accept': 'application/json'}}).then(response => {
+            if (!response.ok) throw new Error('fee unavailable');
+            return response.json();
+        }).then(data => {
+            if (current !== feeRequest) return;
+            feeText.textContent = 'Rp ' + new Intl.NumberFormat('id-ID').format(data.fee);
+            totalText.textContent = 'Rp ' + new Intl.NumberFormat('id-ID').format(data.total);
+        }).catch(() => { if (current === feeRequest) feeText.textContent = 'Biaya tersedia di halaman gateway'; });
+    }
+    if (gatewaySelect) gatewaySelect.addEventListener('change', updateCheckoutFee);
+    if (feeChannel) feeChannel.addEventListener('change', updateCheckoutFee);
+    updateCheckoutFee();
+    @endif
 
     function updateTripayVisibility() {
         if (!gatewaySelect || !tripayContainer) return;

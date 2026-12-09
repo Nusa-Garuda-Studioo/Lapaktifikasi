@@ -40,7 +40,7 @@ class TelegramController extends Controller
                 'token' => $tokenData['token'],
                 'url' => $tokenData['url'],
                 'expires_at' => $tokenData['expires_at']->toIso8601String(),
-                'expires_in_minutes' => 15,
+                'expires_in_minutes' => 10,
             ]);
         }
 

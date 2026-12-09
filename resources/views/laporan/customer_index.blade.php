@@ -6,241 +6,309 @@
 
 @if($success = Session::get('success'))
 <script>
-    Swal.fire({ title: "Berhasil", text: "{{ $success }}", icon: "success" });
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ title: "Berhasil", text: @json($success), icon: "success" });
+        }
+    });
 </script>
 @endif
 
 @if($error = Session::get('error'))
 <script>
-    Swal.fire({ title: "Gagal", text: "{{ $error }}", icon: "error" });
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ title: "Gagal", text: @json($error), icon: "error" });
+        }
+    });
 </script>
 @endif
 
+@php
+    $currentUser = Auth::user();
+    $userPhone = $currentUser->customer->first()?->nomor_telepon;
+@endphp
+
 <div class="row">
-    <!-- Form Tambah Laporan -->
-    <div class="col-12 col-lg-5">
+    <!-- Kolom Kiri: Integrasi Telegram & Form Laporan -->
+    <div class="col-12 col-lg-5 mb-4 mb-lg-0">
         <!-- Card Integrasi Telegram & Saluran Notifikasi -->
-        @php
-            $currentUser = Auth::user();
-        @endphp
-        <div class="card mb-4 border shadow-sm">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
-                <h6 class="mb-0 font-weight-bold">
-                    <i class="bi bi-telegram text-primary mr-1"></i> Integrasi Telegram
-                </h6>
+        <div class="dash-card mb-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap pb-3 mb-3 border-bottom" style="gap: 8px;">
+                <h2 class="h6 mb-0 font-weight-bold text-dark">
+                    <i class="bi bi-telegram mr-1" style="color: #006699;" aria-hidden="true"></i> Integrasi Telegram
+                </h2>
                 <div>
                     @if($currentUser->hasTelegram())
-                        <span class="badge badge-success px-2 py-1"><i class="bi bi-check-circle-fill"></i> Terhubung</span>
+                        <span class="dash-badge dash-badge-success"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Terhubung</span>
                     @elseif($currentUser->telegram_blocked_at)
-                        <span class="badge badge-danger px-2 py-1"><i class="bi bi-exclamation-triangle-fill"></i> Bot Diblokir</span>
+                        <span class="dash-badge dash-badge-danger"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> Bot Diblokir</span>
                     @else
-                        <span class="badge badge-secondary px-2 py-1"><i class="bi bi-dash-circle"></i> Belum Terhubung</span>
+                        <span class="dash-badge" style="background: #f3f4f6; color: #374151;"><i class="bi bi-dash-circle" aria-hidden="true"></i> Belum Terhubung</span>
                     @endif
                 </div>
             </div>
-            <div class="card-body">
-                <p class="text-muted small mb-3">
-                    Dapatkan notifikasi instan untuk status laporan dan tiket garansi Anda. <em>(Opsional, bukan syarat membuat laporan)</em>.
-                </p>
 
-                @if($currentUser->hasTelegram())
-                    <div class="alert alert-light border d-flex justify-content-between align-items-center p-2 mb-3">
-                        <small class="text-success font-weight-bold">
-                            <i class="bi bi-person-check-fill mr-1"></i>
-                            {{ $currentUser->telegram_username ? '@' . $currentUser->telegram_username : 'ID ' . substr((string)$currentUser->telegram_chat_id, 0, 4) . '***' }}
-                        </small>
-                        <form method="POST" action="{{ route('telegram.unlink') }}" onsubmit="return confirm('Putuskan tautan Telegram Anda?')">
-                            @csrf
-                            <button type="submit" class="btn btn-outline-danger btn-xs py-1 px-2" style="font-size: 0.75rem;">
-                                Putuskan
-                            </button>
-                        </form>
-                    </div>
-                @else
-                    <div class="mb-3 text-center">
-                        <button type="button" class="btn btn-outline-primary btn-sm btn-block" onclick="generateLaporanTelegramLink()" id="btn-laporan-telegram">
-                            <i class="bi bi-link-45deg"></i> Hubungkan Telegram
+            <p class="text-muted small mb-3" style="line-height: 1.5;">
+                Dapatkan notifikasi instan untuk status laporan dan tiket garansi Anda. <em>(Opsional, bukan syarat membuat laporan)</em>.
+            </p>
+
+            @if($currentUser->hasTelegram())
+                <div class="p-2 px-3 rounded border d-flex justify-content-between align-items-center flex-wrap mb-3" style="background: #f0fdf4; border-color: #bbf7d0 !important; gap: 8px;">
+                    <small class="font-weight-bold" style="color: #166534;">
+                        <i class="bi bi-person-check-fill mr-1" aria-hidden="true"></i>
+                        {{ $currentUser->telegram_username ? '@' . $currentUser->telegram_username : 'ID ' . substr((string)$currentUser->telegram_chat_id, 0, 4) . '***' }}
+                    </small>
+                    <form method="POST" action="{{ route('telegram.unlink') }}" onsubmit="return confirm('Putuskan tautan Telegram Anda?')">
+                        @csrf
+                        <button type="submit" class="btn btn-outline-danger btn-sm font-weight-bold" style="min-height: 38px;">
+                            Putuskan
                         </button>
-                    </div>
-                    <div id="laporan-telegram-result" style="display: none;" class="alert alert-info py-2 px-3 small mb-3">
-                        <div><strong>Tautan Siap (15 Menit):</strong></div>
-                        <a href="#" id="laporan-telegram-open-btn" target="_blank" class="btn btn-primary btn-sm mt-1 mb-1">
-                            <i class="bi bi-telegram"></i> Buka Bot Telegram
-                        </a>
-                    </div>
-                @endif
+                    </form>
+                </div>
+            @else
+                <div class="mb-3">
+                    <button type="button" class="btn btn-outline-primary btn-block font-weight-bold" style="min-height: 44px; border-radius: 10px;" onclick="generateLaporanTelegramLink()" id="btn-laporan-telegram">
+                        <i class="bi bi-link-45deg mr-1" aria-hidden="true"></i> Hubungkan Telegram
+                    </button>
+                </div>
+                <div id="laporan-telegram-result" style="display: none;" class="alert alert-info py-2 px-3 small mb-3">
+                    <div class="mb-2"><strong>Tautan Siap (Berlaku 15 Menit):</strong></div>
+                    <a href="#" id="laporan-telegram-open-btn" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm font-weight-bold" style="min-height: 40px; display: inline-flex; align-items: center; gap: 6px;">
+                        <i class="bi bi-telegram" aria-hidden="true"></i> Buka Bot Telegram
+                    </a>
+                </div>
+            @endif
 
-                <!-- Pilihan Saluran Notifikasi -->
-                <form method="POST" action="{{ route('telegram.channel_preference') }}">
-                    @csrf
-                    <label class="small font-weight-bold text-muted mb-1 d-block">Saluran Notifikasi Tiket:</label>
-                    <div class="input-group input-group-sm">
-                        <select name="notif_channel_laporan" class="custom-select custom-select-sm">
-                            <option value="auto" {{ $currentUser->notif_channel_laporan === 'auto' ? 'selected' : '' }}>Otomatis (Telegram / WhatsApp)</option>
-                            <option value="telegram" {{ $currentUser->notif_channel_laporan === 'telegram' ? 'selected' : '' }}>Telegram Saja</option>
-                            <option value="whatsapp" {{ $currentUser->notif_channel_laporan === 'whatsapp' ? 'selected' : '' }}>WhatsApp Saja</option>
-                        </select>
-                        <div class="input-group-append">
-                            <button class="btn btn-dark btn-sm" type="submit">Simpan</button>
-                        </div>
-                    </div>
-                </form>
-            </div>
+            <!-- Pilihan Saluran Notifikasi -->
+            <form method="POST" action="{{ route('telegram.channel_preference') }}">
+                @csrf
+                <label for="notif_channel_laporan" class="small font-weight-bold text-dark mb-1 d-block">Saluran Notifikasi Tiket</label>
+                <div class="d-flex flex-column flex-sm-row" style="gap: 8px;">
+                    <select id="notif_channel_laporan" name="notif_channel_laporan" class="custom-select" style="min-height: 44px; border-radius: 10px;">
+                        <option value="auto" {{ $currentUser->notif_channel_laporan === 'auto' ? 'selected' : '' }}>Otomatis (Telegram / WhatsApp)</option>
+                        <option value="telegram" {{ $currentUser->notif_channel_laporan === 'telegram' ? 'selected' : '' }}>Telegram Saja</option>
+                        <option value="whatsapp" {{ $currentUser->notif_channel_laporan === 'whatsapp' ? 'selected' : '' }}>WhatsApp Saja</option>
+                    </select>
+                    <button class="btn font-weight-bold text-white flex-shrink-0" type="submit" style="min-height: 44px; border-radius: 10px; background: #111827; padding: 0 18px;">
+                        Simpan
+                    </button>
+                </div>
+            </form>
         </div>
 
-        <div class="card">
-            <div class="card-header">
-                <h4>Buat Laporan Baru</h4>
-            </div>
-            <div class="card-body">
-                <form action="{{ route('customer.laporan.store') }}" method="POST" enctype="multipart/form-data">
-                    @csrf
-                    @php
-                        $userPhone = Auth::user()->customer->first()?->nomor_telepon;
-                    @endphp
-                    <div class="form-group">
-                        <label for="nomor_telepon">Nomor WhatsApp Terdaftar</label>
-                        <input type="text" class="form-control {{ empty($userPhone) ? 'is-invalid border-danger' : '' }}" id="nomor_telepon" value="{{ $userPhone ?? 'Belum diisi' }}" readonly disabled>
-                        @if(empty($userPhone))
-                            <div class="invalid-feedback d-block mt-1">
-                                <i class="bi bi-exclamation-circle-fill mr-1"></i>Anda belum mengisi nomor telepon. Silakan <a href="{{ url('profile_customer/' . Auth::user()->id) }}" class="font-weight-bold text-underline">isi di profil Anda</a> terlebih dahulu agar admin bisa menghubungi Anda.
-                            </div>
-                        @else
-                            <small class="form-text text-muted">Admin akan menghubungi Anda via WhatsApp ke nomor ini. Jika salah, silakan update di profil Anda.</small>
-                        @endif
-                    </div>
+        <!-- Form Buat Laporan Baru -->
+        <div class="dash-card">
+            <h1 class="h5 font-weight-bold text-dark pb-3 mb-3 border-bottom">Buat Laporan Baru</h1>
 
-                    <div class="form-group">
-                        <label for="judul">Judul Laporan</label>
-                        <input type="text" class="form-control @error('judul') is-invalid @enderror" id="judul" name="judul" value="{{ old('judul') }}" placeholder="Contoh: Akun tidak bisa login" required>
-                        @error('judul')
+            <form action="{{ route('customer.laporan.store') }}" method="POST" enctype="multipart/form-data">
+                @csrf
+                <div class="form-group">
+                    <label for="order_id" class="font-weight-bold small text-dark">Order ID</label>
+                    <input class="form-control @error('order_id') is-invalid @enderror" id="order_id" name="order_id" value="{{ old('order_id') }}" maxlength="30" placeholder="Contoh: ORD-XXXXX" style="min-height: 44px; border-radius: 10px;" required>
+                    @error('order_id')
                         <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
+                    @enderror
+                </div>
 
-                    <div class="form-group">
-                        <label for="deskripsi">Deskripsi Masalah</label>
-                        <textarea class="form-control @error('deskripsi') is-invalid @enderror" id="deskripsi" name="deskripsi" rows="4" placeholder="Jelaskan detail kendala Anda..." style="height: auto;" required>{{ old('deskripsi') }}</textarea>
-                        @error('deskripsi')
+                <div class="form-group">
+                    <label for="nomor_telepon" class="font-weight-bold small text-dark">Nomor WhatsApp Terdaftar</label>
+                    <input type="text" class="form-control {{ empty($userPhone) ? 'is-invalid border-danger' : '' }}" id="nomor_telepon" value="{{ $userPhone ?? 'Belum diisi' }}" style="min-height: 44px; border-radius: 10px;" readonly disabled>
+                    @if(empty($userPhone))
+                        <div class="invalid-feedback d-block mt-1">
+                            <i class="bi bi-exclamation-circle-fill mr-1" aria-hidden="true"></i> Anda belum mengisi nomor telepon. Silakan <a href="{{ url('profile_customer/' . Auth::user()->id) }}" class="font-weight-bold" style="text-decoration: underline;">isi di profil Anda</a> terlebih dahulu agar admin dapat menghubungi Anda.
+                        </div>
+                    @else
+                        <small class="form-text text-muted">Admin akan menghubungi Anda via WhatsApp ke nomor ini. Jika salah, silakan perbarui di profil Anda.</small>
+                    @endif
+                </div>
+
+                <div class="form-group">
+                    <label for="judul" class="font-weight-bold small text-dark">Judul Laporan</label>
+                    <input type="text" class="form-control @error('judul') is-invalid @enderror" id="judul" name="judul" value="{{ old('judul') }}" placeholder="Contoh: Akun tidak bisa login" style="min-height: 44px; border-radius: 10px;" required>
+                    @error('judul')
                         <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
+                    @enderror
+                </div>
 
-                    <div class="form-group">
-                        <label for="gambar">Upload Screenshot / Gambar (Opsional)</label>
-                        <input type="file" class="form-control-file @error('gambar') is-invalid @enderror" id="gambar" name="gambar" accept="image/*">
-                        <small class="form-text text-muted">Format: JPG, JPEG, PNG. Maksimal 2MB.</small>
-                        @error('gambar')
+                <div class="form-group">
+                    <label for="deskripsi" class="font-weight-bold small text-dark">Deskripsi Masalah</label>
+                    <textarea class="form-control @error('deskripsi') is-invalid @enderror" id="deskripsi" name="deskripsi" rows="4" placeholder="Jelaskan detail kendala Anda..." style="height: auto; border-radius: 10px;" required>{{ old('deskripsi') }}</textarea>
+                    @error('deskripsi')
+                        <div class="invalid-feedback">{{ $message }}</div>
+                    @enderror
+                </div>
+
+                <div class="form-group">
+                    <label for="gambar" class="font-weight-bold small text-dark">Upload Screenshot / Gambar (Opsional)</label>
+                    <input type="file" class="form-control-file @error('gambar') is-invalid @enderror" id="gambar" name="gambar" accept="image/*">
+                    <small class="form-text text-muted">Format: JPG, JPEG, PNG. Maksimal 2MB.</small>
+                    @error('gambar')
                         <div class="invalid-feedback d-block">{{ $message }}</div>
-                        @enderror
-                    </div>
+                    @enderror
+                </div>
 
-                    <button type="submit" class="btn btn-primary float-right mt-2">Kirim Laporan</button>
-                </form>
-            </div>
+                <div class="d-flex justify-content-end mt-3">
+                    <button type="submit" class="btn font-weight-bold text-white w-100 w-sm-auto" style="min-height: 46px; border-radius: 10px; background: #5417d7; padding: 0 24px;">
+                        <i class="bi bi-send-fill mr-1" aria-hidden="true"></i> Kirim Laporan
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 
-    <!-- Riwayat Laporan -->
+    <!-- Kolom Kanan: Riwayat Laporan -->
     <div class="col-12 col-lg-7">
-        <div class="card">
-            <div class="card-header">
-                <h4>Riwayat Laporan Masalah</h4>
+        <div class="dash-card">
+            <div class="d-flex justify-content-between align-items-center flex-wrap pb-3 mb-3 border-bottom" style="gap: 8px;">
+                <h2 class="h5 mb-0 font-weight-bold text-dark">Riwayat Laporan Masalah</h2>
+                <span class="dash-badge dash-badge-info">{{ $laporan->count() }} Tiket</span>
             </div>
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-striped" id="table-1">
-                        <thead>
-                            <tr>
-                                <th>No</th>
-                                <th>Judul</th>
-                                <th>Tanggal</th>
-                                <th>Gambar</th>
-                                <th>Status</th>
-                                <th>Detail</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($laporan as $index => $item)
-                            <tr>
-                                <td>{{ $index + 1 }}</td>
-                                <td><strong>{{ $item->judul }}</strong></td>
-                                <td>{{ $item->created_at->format('d/m/Y H:i') }}</td>
-                                <td>
-                                    @if($item->gambar)
-                                    <a href="{{ asset('assets/img/laporan/' . $item->gambar) }}" target="_blank">
-                                        <img src="{{ asset('assets/img/laporan/' . $item->gambar) }}" alt="lampiran" class="rounded" style="max-height: 40px; max-width: 40px; object-fit: cover;">
-                                    </a>
-                                    @else
-                                    <span class="text-muted">-</span>
-                                    @endif
-                                </td>
-                                <td>
-                                    @if($item->status == 'pending')
-                                    <span class="badge badge-warning">Pending</span>
-                                    @elseif($item->status == 'proses')
-                                    <span class="badge badge-primary">Diproses</span>
-                                    @else
-                                    <span class="badge badge-success">Selesai</span>
-                                    @endif
-                                </td>
-                                <td>
-                                    <button class="btn btn-sm btn-outline-info" onclick="viewDetailLaporan({{ json_encode($item) }})">Detail</button>
-                                    <a href="{{ route('laporan.show', $item->id) }}" class="btn btn-sm btn-info ml-1" title="Buka Thread Percakapan">
-                                        <i class="bi bi-chat-dots-fill"></i> Thread
+
+            <!-- Mobile Card-List Reflow (< 768px) -->
+            <div class="d-md-none mobile-card-list">
+                @forelse($laporan as $item)
+                    <div class="mobile-data-card">
+                        <div class="mobile-data-card-head">
+                            <div style="min-width: 0;">
+                                <div class="font-weight-bold text-dark" style="word-break: break-word;">{{ $item->judul }}</div>
+                                <small class="text-muted">{{ $item->created_at->format('d/m/Y H:i') }} WIB</small>
+                            </div>
+                            <div class="flex-shrink-0">
+                                @if($item->status == 'pending')
+                                    <span class="dash-badge dash-badge-warning">Pending</span>
+                                @elseif($item->status == 'proses')
+                                    <span class="dash-badge dash-badge-info">Diproses</span>
+                                @else
+                                    <span class="dash-badge dash-badge-success">Selesai</span>
+                                @endif
+                            </div>
+                        </div>
+
+                        @if($item->gambar)
+                            <div class="mobile-data-card-row">
+                                <span class="mobile-data-card-label">Lampiran</span>
+                                <a href="{{ asset('assets/img/laporan/' . $item->gambar) }}" target="_blank" rel="noopener noreferrer" class="font-weight-bold" style="color: #5417d7;">
+                                    Lihat Gambar <i class="bi bi-box-arrow-up-right ml-1" aria-hidden="true"></i>
+                                </a>
+                            </div>
+                        @endif
+
+                        <div class="mobile-data-card-actions">
+                            <button type="button" class="btn btn-outline-secondary font-weight-bold" style="border-radius: 10px;" onclick='viewDetailLaporan(@json($item))'>
+                                <i class="bi bi-eye" aria-hidden="true"></i> Detail
+                            </button>
+                            <a href="{{ route('laporan.show', $item->id) }}" class="btn font-weight-bold text-white" style="border-radius: 10px; background: #5417d7;">
+                                <i class="bi bi-chat-dots-fill" aria-hidden="true"></i> Thread
+                                @if($item->pesan && $item->pesan->count() > 0)
+                                    <span class="badge badge-light text-dark ml-1">{{ $item->pesan->count() }}</span>
+                                @endif
+                            </a>
+                        </div>
+                    </div>
+                @empty
+                    <div class="text-center py-4 text-muted">
+                        <i class="bi bi-inbox d-block mb-2" style="font-size: 2rem;" aria-hidden="true"></i>
+                        Belum ada riwayat laporan masalah.
+                    </div>
+                @endforelse
+            </div>
+
+            <!-- Desktop Table (>= 768px) -->
+            <div class="d-none d-md-block dash-table-wrapper">
+                <table class="dash-table" id="table-1">
+                    <thead>
+                        <tr>
+                            <th>No</th>
+                            <th>Judul</th>
+                            <th>Tanggal</th>
+                            <th>Gambar</th>
+                            <th>Status</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($laporan as $index => $item)
+                        <tr>
+                            <td>{{ $index + 1 }}</td>
+                            <td><strong class="text-dark">{{ $item->judul }}</strong></td>
+                            <td class="text-nowrap">{{ $item->created_at->format('d/m/Y H:i') }}</td>
+                            <td>
+                                @if($item->gambar)
+                                <a href="{{ asset('assets/img/laporan/' . $item->gambar) }}" target="_blank" rel="noopener noreferrer">
+                                    <img src="{{ asset('assets/img/laporan/' . $item->gambar) }}" alt="Lampiran laporan" class="rounded border" style="height: 40px; width: 40px; object-fit: cover;" loading="lazy">
+                                </a>
+                                @else
+                                <span class="text-muted">-</span>
+                                @endif
+                            </td>
+                            <td>
+                                @if($item->status == 'pending')
+                                    <span class="dash-badge dash-badge-warning">Pending</span>
+                                @elseif($item->status == 'proses')
+                                    <span class="dash-badge dash-badge-info">Diproses</span>
+                                @else
+                                    <span class="dash-badge dash-badge-success">Selesai</span>
+                                @endif
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center" style="gap: 6px;">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary font-weight-bold" onclick='viewDetailLaporan(@json($item))'>Detail</button>
+                                    <a href="{{ route('laporan.show', $item->id) }}" class="btn btn-sm font-weight-bold text-white" style="background: #5417d7;" title="Buka Thread Percakapan">
+                                        <i class="bi bi-chat-dots-fill" aria-hidden="true"></i> Thread
                                         @if($item->pesan && $item->pesan->count() > 0)
                                             <span class="badge badge-light text-dark ml-1">{{ $item->pesan->count() }}</span>
                                         @endif
                                     </a>
-                                </td>
-                            </tr>
-                            @empty
-                            <tr>
-                                <td colspan="6" class="text-center text-muted">Belum ada riwayat laporan masalah.</td>
-                            </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
+                                </div>
+                            </td>
+                        </tr>
+                        @empty
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">Belum ada riwayat laporan masalah.</td>
+                        </tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
 </div>
 
 <!-- Modal Detail Laporan -->
-<div class="modal fade" id="detailLaporanModal" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-dialog" role="document">
-        <div class="modal-content">
+<div class="modal fade" id="detailLaporanModal" tabindex="-1" role="dialog" aria-labelledby="modal-judul" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content" style="border-radius: 16px;">
             <div class="modal-header">
-                <h5 class="modal-title" id="modal-judul">Detail Laporan</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                <h5 class="modal-title font-weight-bold" id="modal-judul">Detail Laporan</h5>
+                <button type="button" class="close tap-target" data-dismiss="modal" aria-label="Tutup">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
                 <div class="form-group">
-                    <label class="font-weight-bold">Status Laporan</label>
+                    <label class="font-weight-bold small text-muted">Status Laporan</label>
                     <div id="modal-status-badge"></div>
                 </div>
                 <div class="form-group">
-                    <label class="font-weight-bold">Judul</label>
-                    <p id="modal-judul-text" class="text-primary"></p>
+                    <label class="font-weight-bold small text-muted">Judul</label>
+                    <p id="modal-judul-text" class="font-weight-bold text-dark mb-0"></p>
                 </div>
                 <div class="form-group">
-                    <label class="font-weight-bold">Deskripsi Masalah</label>
-                    <p id="modal-deskripsi-text" class="border p-2 bg-light rounded text-dark" style="white-space: pre-wrap;"></p>
+                    <label class="font-weight-bold small text-muted">Deskripsi Masalah</label>
+                    <p id="modal-deskripsi-text" class="border p-3 bg-light rounded text-dark mb-0" style="white-space: pre-wrap; word-break: break-word;"></p>
                 </div>
-                <div class="form-group" id="modal-gambar-group">
-                    <label class="font-weight-bold">Lampiran Gambar</label>
+                <div class="form-group mb-0" id="modal-gambar-group">
+                    <label class="font-weight-bold small text-muted">Lampiran Gambar</label>
                     <div>
-                        <a id="modal-gambar-link" href="#" target="_blank">
-                            <img id="modal-gambar-img" src="" alt="lampiran" class="img-fluid rounded border" style="max-height: 250px;">
+                        <a id="modal-gambar-link" href="#" target="_blank" rel="noopener noreferrer">
+                            <img id="modal-gambar-img" src="" alt="Lampiran laporan" class="img-fluid rounded border" style="max-height: 250px;">
                         </a>
                     </div>
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+                <button type="button" class="btn btn-secondary font-weight-bold" data-dismiss="modal">Tutup</button>
             </div>
         </div>
     </div>
@@ -248,17 +316,17 @@
 
 <script>
     function viewDetailLaporan(laporan) {
-        document.getElementById('modal-judul-text').innerText = laporan.judul;
-        document.getElementById('modal-deskripsi-text').innerText = laporan.deskripsi;
-        
+        document.getElementById('modal-judul-text').innerText = laporan.judul || '-';
+        document.getElementById('modal-deskripsi-text').innerText = laporan.deskripsi || '-';
+
         const badgeContainer = document.getElementById('modal-status-badge');
         badgeContainer.innerHTML = '';
         if (laporan.status === 'pending') {
-            badgeContainer.innerHTML = '<span class="badge badge-warning">Pending</span>';
+            badgeContainer.innerHTML = '<span class="dash-badge dash-badge-warning">Pending</span>';
         } else if (laporan.status === 'proses') {
-            badgeContainer.innerHTML = '<span class="badge badge-primary">Diproses</span>';
+            badgeContainer.innerHTML = '<span class="dash-badge dash-badge-info">Diproses</span>';
         } else {
-            badgeContainer.innerHTML = '<span class="badge badge-success">Selesai</span>';
+            badgeContainer.innerHTML = '<span class="dash-badge dash-badge-success">Selesai</span>';
         }
 
         const gambarGroup = document.getElementById('modal-gambar-group');
@@ -270,7 +338,9 @@
             gambarGroup.style.display = 'none';
         }
 
-        $('#detailLaporanModal').modal('show');
+        if (typeof jQuery !== 'undefined') {
+            jQuery('#detailLaporanModal').modal('show');
+        }
     }
 
     function generateLaporanTelegramLink() {

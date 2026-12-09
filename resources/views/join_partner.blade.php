@@ -11,7 +11,7 @@
     $contactEmail = isset($websiteSettings) && $websiteSettings->contact_email ? $websiteSettings->contact_email : 'partner@lapaktifikasi.com';
     $logoUrl = isset($websiteSettings) && $websiteSettings->logo_path ? asset($websiteSettings->logo_path) : asset('assets/img/brand_ambassador.jpg');
     $canonicalUrl = url('/join-partner');
-    $currentHost = request()->getHost() ?: 'lapaktifikasi.com';
+    $currentHost = request()->getHost() ?: 'lapaktifikasi.id';
 @endphp
 
 @section('title', 'Join Partner Komunitas - Buka Hub E-Commerce Digital Gratis | ' . $siteName)
@@ -26,7 +26,7 @@
 @push('schema')
 <script type="application/ld+json">
 {
-  "{{ '@context' }}": "https://schema.org",
+  "@@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Join Partner Komunitas - {{ $siteName }}",
   "url": "{{ $canonicalUrl }}",
@@ -103,7 +103,7 @@
             @foreach($mitras as $mitra)
                 <div class="mitra-item">
                     @if($mitra->image_path && file_exists(public_path($mitra->image_path)))
-                        <img src="{{ asset($mitra->image_path) }}" alt="{{ $mitra->name }}">
+                        <img src="{{ \App\Support\MediaUrl::optimized($mitra->image_path) }}" alt="{{ $mitra->name }}" width="110" height="34" loading="lazy" decoding="async">
                     @else
                         <i class="bi bi-building-check text-primary" style="font-size: 1.4rem;"></i>
                     @endif
@@ -236,7 +236,7 @@
                             <li><i class="bi bi-check-circle-fill text-success" style="margin-right:8px;"></i> Website store komunitas memproses transaksi seller.</li>
                             <li><i class="bi bi-check-circle-fill text-success" style="margin-right:8px;"></i> Pembayaran otomatis diverifikasi via gateway terpercaya.</li>
                             <li><i class="bi bi-check-circle-fill text-success" style="margin-right:8px;"></i> Persentase bagi hasil komisi dialokasikan langsung ke saldo mitra.</li>
-                            <li><i class="bi bi-check-circle-fill text-success" style="margin-right:8px;"></i> Saldo komisi dapat ditarik (*withdraw*) berkala ke rekening bank.</li>
+                            <li><i class="bi bi-check-circle-fill text-success" style="margin-right:8px;"></i> Saldo komisi dapat ditarik (withdraw) berkala ke rekening bank.</li>
                         </ul>
                     </div>
                 </div>
@@ -284,39 +284,39 @@
             </div>
             <div class="faq-accordion reveal">
                 <div class="faq-item">
-                    <button class="faq-question" onclick="toggleFaq(this)">
+                    <button type="button" class="faq-question" aria-expanded="false" onclick="toggleFaq(this)">
                         <span>Apa itu program Join Partner Komunitas {{ $siteName }}?</span>
-                        <i class="bi bi-chevron-down"></i>
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
                     </button>
                     <div class="faq-answer">
                         Program kemitraan resmi yang memungkinkan komunitas (regional, gamer, hobi, kampus, atau sekolah) memiliki website e-commerce digital sendiri dengan subdomain khusus secara gratis tanpa biaya server.
                     </div>
                 </div>
                 <div class="faq-item">
-                    <button class="faq-question" onclick="toggleFaq(this)">
+                    <button type="button" class="faq-question" aria-expanded="false" onclick="toggleFaq(this)">
                         <span>Apakah ada biaya pembuatan website atau biaya bulanan?</span>
-                        <i class="bi bi-chevron-down"></i>
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
                     </button>
                     <div class="faq-answer">
                         Sama sekali tidak ada biaya setup, instalasi, maupun sewa bulanan (100% Gratis). Kemitraan berjalan murni dengan sistem pembagian hasil komisi transaksi yang adil dan transparan.
                     </div>
                 </div>
                 <div class="faq-item">
-                    <button class="faq-question" onclick="toggleFaq(this)">
+                    <button type="button" class="faq-question" aria-expanded="false" onclick="toggleFaq(this)">
                         <span>Siapa yang mengelola server dan sistem pembayarannya?</span>
-                        <i class="bi bi-chevron-down"></i>
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
                     </button>
                     <div class="faq-answer">
                         Seluruh infrastruktur server, payment gateway (QRIS, Bank, e-Wallet), keamanan enkripsi, dan otomasi pengiriman produk ditangani penuh oleh tim {{ $siteName }}. Mitra cukup fokus merangkul seller dan mempromosikan toko komunitas.
                     </div>
                 </div>
                 <div class="faq-item">
-                    <button class="faq-question" onclick="toggleFaq(this)">
+                    <button type="button" class="faq-question" aria-expanded="false" onclick="toggleFaq(this)">
                         <span>Bagaimana cara mencairkan saldo bagi hasil komisi mitra?</span>
-                        <i class="bi bi-chevron-down"></i>
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
                     </button>
                     <div class="faq-answer">
-                        Bagi hasil komisi dihitung secara real-time dari setiap transaksi sukses di website komunitas Anda dan dapat dicairkan (*withdraw*) langsung ke rekening bank mitra kapan saja.
+                        Bagi hasil komisi dihitung secara real-time dari setiap transaksi sukses di website komunitas Anda dan dapat dicairkan (withdraw) langsung ke rekening bank mitra kapan saja.
                     </div>
                 </div>
             </div>

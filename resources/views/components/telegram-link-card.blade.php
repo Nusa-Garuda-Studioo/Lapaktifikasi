@@ -12,8 +12,7 @@
 
 @php
     $user = $user ?? auth()->user();
-    
-    // Auto-detect role if not explicitly passed
+
     if (!$role && $user) {
         if ($user->isSeller()) {
             $role = 'seller';
@@ -32,7 +31,6 @@
     $adminGroupId = config('services.telegram.admin_group_id');
     $slugId = \Illuminate\Support\Str::slug($cardId, '_');
 
-    // Default routes per role with fallback
     if (!$linkTokenRoute) {
         $linkTokenRoute = match($role) {
             'seller' => route('seller.telegram.link_token'),
@@ -52,8 +50,8 @@
     }
 
     if (!$channelPreferenceRoute) {
-        $channelPreferenceRoute = $role === 'customer' 
-            ? route('customer.telegram.channel_preference') 
+        $channelPreferenceRoute = $role === 'customer'
+            ? route('customer.telegram.channel_preference')
             : route('telegram.channel_preference');
     }
 
@@ -70,36 +68,37 @@
     };
 @endphp
 
-<div id="{{ $cardId }}" class="{{ $wrapperClass ?? 'card shadow-sm border-0' }} {{ $attributes->get('class') }}" style="border-radius: 16px; background: #ffffff; {{ $wrapperClass ? '' : 'padding: 24px; margin-bottom: 24px;' }}">
-    <!-- Card Header / Title Section -->
-    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-        <div>
-            <div class="d-flex align-items-center gap-2 mb-1" style="display: flex; align-items: center; gap: 8px;">
-                <h4 class="form-title mb-0" style="margin-bottom: 0; font-size: 1.15rem; font-weight: 700; color: #111827;">
-                    <i class="bi bi-telegram mr-1" style="color: #0088cc;"></i> {{ $title }}
-                </h4>
+<div id="{{ $cardId }}" class="{{ $wrapperClass ?? 'dash-card mb-4' }} {{ $attributes->get('class') }}">
+    <!-- Header Section -->
+    <div class="d-flex justify-content-between align-items-start flex-wrap mb-3" style="gap: 12px;">
+        <div style="min-width: 0; flex: 1 1 220px;">
+            <div class="d-flex align-items-center flex-wrap mb-1" style="gap: 8px;">
+                <h3 class="h5 font-weight-bold text-dark mb-0">
+                    <i class="bi bi-telegram mr-1" style="color: #006699;" aria-hidden="true"></i> {{ $title }}
+                </h3>
                 @if($botUsername)
-                    <span class="badge badge-light border text-muted px-2 py-1" style="font-size: 0.75rem; border-radius: 6px; background: #f8fafc; border: 1px solid #e2e8f0; color: #475569;">
-                        <i class="bi bi-robot mr-1 text-primary"></i> Bot: <a href="https://t.me/{{ $botUsername }}" target="_blank" rel="noopener noreferrer" style="color: #0088cc; font-weight: 600; text-decoration: none;">{{ '@' . $botUsername }}</a>
+                    <span class="badge px-2 py-1" style="font-size: 0.75rem; border-radius: 6px; background: #f8fafc; border: 1px solid #cbd5e1; color: #334155;">
+                        <i class="bi bi-robot mr-1" style="color: #5417d7;" aria-hidden="true"></i> Bot:
+                        <a href="https://t.me/{{ $botUsername }}" target="_blank" rel="noopener noreferrer" style="color: #006699; font-weight: 700; text-decoration: underline;">{{ '@' . $botUsername }}</a>
                     </span>
                 @endif
             </div>
-            <p class="text-muted text-sm mb-0" style="font-size: 0.875rem; color: #6b7280; margin: 0;">
+            <p class="text-muted small mb-0" style="line-height: 1.5;">
                 {{ $subtitle }}
             </p>
         </div>
-        <div>
+        <div class="flex-shrink-0">
             @if($user && $user->hasTelegram())
                 <span class="telegram-badge-status telegram-badge-connected">
-                    <i class="bi bi-check-circle-fill"></i> Terhubung
+                    <i class="bi bi-check-circle-fill" aria-hidden="true"></i> Terhubung
                 </span>
             @elseif($user && $user->telegram_blocked_at)
                 <span class="telegram-badge-status telegram-badge-blocked">
-                    <i class="bi bi-exclamation-triangle-fill"></i> Bot Diblokir
+                    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> Bot Diblokir
                 </span>
             @else
                 <span class="telegram-badge-status telegram-badge-unlinked">
-                    <i class="bi bi-dash-circle"></i> Belum Terhubung
+                    <i class="bi bi-dash-circle" aria-hidden="true"></i> Belum Terhubung
                 </span>
             @endif
         </div>
@@ -107,41 +106,41 @@
 
     @if($user && $user->hasTelegram())
         <!-- Terhubung State -->
-        <div class="p-3 mb-4 rounded-3" style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 16px; margin-bottom: 20px;">
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2" style="display: flex; justify-content: space-between; align-items: center;">
-                <div>
-                    <div class="font-weight-bold text-success" style="font-weight: 700; color: #166534;">
-                        <i class="bi bi-person-badge mr-1"></i> Akun Telegram: 
+        <div class="p-3 mb-3 rounded" style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px !important;">
+            <div class="d-flex align-items-center justify-content-between flex-wrap" style="gap: 12px;">
+                <div style="min-width: 0;">
+                    <div class="font-weight-bold" style="color: #166534; word-break: break-word;">
+                        <i class="bi bi-person-badge mr-1" aria-hidden="true"></i> Akun Telegram:
                         <span>{{ $user->telegram_username ? '@' . $user->telegram_username : 'ID ' . substr((string)$user->telegram_chat_id, 0, 4) . '***' }}</span>
                     </div>
-                    <small class="text-muted" style="font-size: 0.8rem; color: #4b5563;">
+                    <small style="color: #374151;">
                         Tertaut sejak: {{ $user->telegram_linked_at ? $user->telegram_linked_at->translatedFormat('d M Y, H:i') : '-' }} WIB
                     </small>
                 </div>
                 <form method="POST" action="{{ $unlinkRoute }}" id="form-unlink-{{ $slugId }}" onsubmit="return confirmTelegramUnlink_{{ $slugId }}(event)">
                     @csrf
-                    <button type="submit" class="btn btn-sm btn-outline-danger" style="border: 1px solid #dc2626; color: #dc2626; padding: 6px 14px; border-radius: 8px; font-weight: 600; background: transparent; cursor: pointer;">
-                        <i class="bi bi-link-45deg"></i> Putuskan Tautan
+                    <button type="submit" class="telegram-btn-danger-outline">
+                        <i class="bi bi-link-45deg" aria-hidden="true"></i> Putuskan Tautan
                     </button>
                 </form>
             </div>
         </div>
     @elseif($user && $user->telegram_blocked_at)
         <!-- Blocked State -->
-        <div class="p-3 mb-4 rounded-3" style="background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 16px; margin-bottom: 20px;">
-            <div class="font-weight-bold text-danger mb-1" style="font-weight: 700; color: #991b1b;">
-                <i class="bi bi-exclamation-triangle-fill mr-1"></i> Bot Telegram Terdeteksi Diblokir
+        <div class="p-3 mb-3 rounded" style="background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 12px !important;">
+            <div class="font-weight-bold mb-1" style="color: #991b1b;">
+                <i class="bi bi-exclamation-triangle-fill mr-1" aria-hidden="true"></i> Bot Telegram Terdeteksi Diblokir
             </div>
-            <p class="text-sm text-danger mb-3" style="font-size: 0.875rem; color: #b91c1c;">
-                Anda memblokir bot Telegram Lapaktifikasi pada {{ $user->telegram_blocked_at->translatedFormat('d M Y, H:i') }} WIB. Silakan buka blokir (unblock) bot kami di aplikasi Telegram Anda agar bot dapat mengirimkan pesan dan notifikasi tiket kembali.
+            <p class="small mb-3" style="color: #991b1b; line-height: 1.5;">
+                Anda memblokir bot Telegram Lapaktifikasi pada {{ $user->telegram_blocked_at->translatedFormat('d M Y, H:i') }} WIB. Silakan buka blokir (unblock) bot kami di aplikasi Telegram Anda agar bot dapat mengirimkan notifikasi kembali.
             </p>
-            <div class="d-flex gap-2 flex-wrap" style="display: flex; gap: 8px;">
-                <button type="button" class="btn btn-sm btn-primary" onclick="generateTelegramLink_{{ $slugId }}()" style="background: #000; color: #fff; border: 1px solid #000; border-radius: 8px; padding: 6px 14px; font-weight: 600; cursor: pointer;">
+            <div class="d-flex flex-wrap" style="gap: 8px;">
+                <button type="button" class="telegram-btn-primary" onclick="generateTelegramLink_{{ $slugId }}()">
                     Hubungkan Ulang
                 </button>
                 <form method="POST" action="{{ $unlinkRoute }}" onsubmit="return confirmTelegramUnlink_{{ $slugId }}(event)">
                     @csrf
-                    <button type="submit" class="btn btn-sm btn-outline-secondary" style="border: 1px solid #d1d5db; color: #4b5563; padding: 6px 14px; border-radius: 8px; font-weight: 600; background: transparent; cursor: pointer;">
+                    <button type="submit" class="telegram-btn-secondary">
                         Hapus Tautan
                     </button>
                 </form>
@@ -149,88 +148,88 @@
         </div>
     @else
         <!-- Unlinked State -->
-        <div class="p-4 mb-4 rounded-3 text-center" style="background-color: #f9fafb; border: 1px dashed #d1d5db; border-radius: 12px; padding: 24px; margin-bottom: 20px;">
+        <div class="p-3 p-sm-4 mb-3 rounded text-center" style="background-color: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px !important;">
             <div class="mb-2">
-                <i class="bi bi-telegram" style="font-size: 2.4rem; color: #0088cc;"></i>
+                <i class="bi bi-telegram" style="font-size: 2.25rem; color: #006699;" aria-hidden="true"></i>
             </div>
             @if($role === 'seller')
-                <h5 style="font-weight: 700; margin-bottom: 6px; font-size: 1.05rem; color: #111827;">Tautkan Akun Seller Anda ke Bot Telegram</h5>
-                <p class="text-muted text-sm mb-3" style="font-size: 0.875rem; color: #6b7280; max-width: 520px; margin: 0 auto 16px auto;">
-                    Dapatkan peringatan SLA tiket garansi secara real-time, instruksi eskalasi otomatis, dan respon cepat via tombol Telegram (Ambil Laporan, Minta Info, Selesai).
+                <h4 class="h6 font-weight-bold text-dark mb-1">Tautkan Akun Seller Anda ke Bot Telegram</h4>
+                <p class="text-muted small mb-3 mx-auto" style="max-width: 520px;">
+                    Dapatkan peringatan SLA tiket garansi secara real-time, instruksi eskalasi otomatis, dan respon cepat via tombol Telegram.
                 </p>
             @elseif($role === 'admin')
-                <h5 style="font-weight: 700; margin-bottom: 6px; font-size: 1.05rem; color: #111827;">Tautkan Akun Admin Anda ke Bot Telegram</h5>
-                <p class="text-muted text-sm mb-3" style="font-size: 0.875rem; color: #6b7280; max-width: 520px; margin: 0 auto 16px auto;">
+                <h4 class="h6 font-weight-bold text-dark mb-1">Tautkan Akun Admin Anda ke Bot Telegram</h4>
+                <p class="text-muted small mb-3 mx-auto" style="max-width: 520px;">
                     Pantau tiket garansi masuk, terima eskalasi tiket pelanggan, dan kelola tindakan darurat langsung dari Telegram.
                 </p>
             @else
-                <h5 style="font-weight: 700; margin-bottom: 6px; font-size: 1.05rem; color: #111827;">Tautkan Akun Anda ke Telegram Bot</h5>
-                <p class="text-muted text-sm mb-3" style="font-size: 0.875rem; color: #6b7280; max-width: 520px; margin: 0 auto 16px auto;">
-                    Dapatkan notifikasi tiket garansi real-time, balasan pesan instan, dan perlindungan akun langsung di genggaman Anda.
+                <h4 class="h6 font-weight-bold text-dark mb-1">Tautkan Akun Anda ke Telegram Bot</h4>
+                <p class="text-muted small mb-3 mx-auto" style="max-width: 520px;">
+                    Dapatkan notifikasi tiket garansi real-time, balasan pesan instan, dan perlindungan akun langsung di perangkat Anda.
                 </p>
             @endif
-            <button type="button" class="btn btn-primary" onclick="generateTelegramLink_{{ $slugId }}()" id="btn-generate-{{ $slugId }}" style="background-color: #0088cc; border: 1px solid #0088cc; color: #fff; font-weight: 700; border-radius: 8px; padding: 8px 22px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-                <i class="bi bi-link-45deg"></i> Buat Tautan Telegram
+            <button type="button" class="telegram-btn-primary" onclick="generateTelegramLink_{{ $slugId }}()" id="btn-generate-{{ $slugId }}">
+                <i class="bi bi-link-45deg" aria-hidden="true"></i> Buat Tautan Telegram
             </button>
         </div>
     @endif
 
     <!-- Area Hasil Token (Muncul via AJAX) -->
-    <div id="telegram-link-result-{{ $slugId }}" style="display: none; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 18px; margin-bottom: 20px;">
-        <h6 style="font-weight: 700; color: #0f172a; margin-bottom: 6px;">
-            <i class="bi bi-clock mr-1 text-primary"></i> Tautan Penautan Siap (Berlaku 15 Menit)
-        </h6>
-        <p class="text-sm text-muted mb-3" style="font-size: 0.85rem; color: #64748b;">
-            Klik tombol di bawah ini untuk membuka bot di aplikasi Telegram dan tekan tombol <b>START</b> pada bot:
+    <div id="telegram-link-result-{{ $slugId }}" style="display: none; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px; margin-bottom: 16px;">
+        <h4 class="h6 font-weight-bold text-dark mb-1">
+            <i class="bi bi-clock mr-1" style="color: #5417d7;" aria-hidden="true"></i> Tautan Penautan Siap (Berlaku 15 Menit)
+        </h4>
+        <p class="small text-muted mb-3">
+            Klik tombol di bawah ini untuk membuka bot di aplikasi Telegram dan tekan tombol <strong>START</strong> pada bot:
         </p>
-        <div class="d-flex align-items-center gap-2 flex-wrap mb-3" style="display: flex; gap: 8px; align-items: center; margin-bottom: 12px;">
-            <a href="#" id="telegram-open-btn-{{ $slugId }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="background-color: #0088cc; border-color: #0088cc; color: #fff; padding: 8px 18px; border-radius: 8px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
-                <i class="bi bi-telegram"></i> Buka Bot Telegram
+        <div class="d-flex flex-wrap align-items-center mb-3" style="gap: 8px;">
+            <a href="#" id="telegram-open-btn-{{ $slugId }}" target="_blank" rel="noopener noreferrer" class="telegram-btn-primary">
+                <i class="bi bi-telegram" aria-hidden="true"></i> Buka Bot Telegram
             </a>
-            <button type="button" class="btn btn-outline-secondary" onclick="copyTelegramUrl_{{ $slugId }}()" style="border: 1px solid #94a3b8; background: #fff; color: #334155; padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer;">
-                <i class="bi bi-clipboard"></i> Salin URL
+            <button type="button" class="telegram-btn-secondary" onclick="copyTelegramUrl_{{ $slugId }}()">
+                <i class="bi bi-clipboard" aria-hidden="true"></i> Salin URL
             </button>
         </div>
-        <small class="text-muted d-block" style="font-size: 0.75rem; color: #94a3b8;">
+        <small class="text-muted d-block">
             Token: <code id="telegram-token-display-{{ $slugId }}" style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-weight: 700; color: #0f172a;"></code> (hanya ditampilkan sekali)
         </small>
     </div>
 
     @if($showChannelPreference && $user)
         <!-- Preferensi Saluran Notifikasi Laporan (Khusus Customer) -->
-        <div class="mt-4 pt-3 border-top" style="border-top: 1px solid #e5e7eb; padding-top: 16px; margin-top: 20px;">
-            <h5 style="font-weight: 700; font-size: 0.95rem; margin-bottom: 12px; color: #111827;">
-                <i class="bi bi-bell mr-1"></i> Preferensi Saluran Notifikasi Tiket Laporan
-            </h5>
+        <div class="mt-3 pt-3 border-top">
+            <h4 class="h6 font-weight-bold text-dark mb-3">
+                <i class="bi bi-bell mr-1" aria-hidden="true"></i> Preferensi Saluran Notifikasi Tiket Laporan
+            </h4>
             <form method="POST" action="{{ $channelPreferenceRoute }}">
                 @csrf
-                <div class="d-flex flex-column gap-2" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px;">
+                <div class="d-flex flex-column mb-3" style="gap: 10px;">
                     <label class="telegram-channel-card">
                         <input type="radio" name="notif_channel_laporan" value="auto" {{ $user->notif_channel_laporan === 'auto' ? 'checked' : '' }}>
                         <div class="channel-info">
-                            <div style="font-size: 0.9rem; color: #111827;">Otomatis (Rekomendasi)</div>
-                            <div class="text-muted" style="font-size: 0.8rem; color: #6b7280;">Kirim via Telegram jika tertaut; fallback ke WhatsApp jika belum tertaut.</div>
+                            <div class="font-weight-bold text-dark" style="font-size: 0.9rem;">Otomatis (Rekomendasi)</div>
+                            <div class="text-muted small">Kirim via Telegram jika tertaut; fallback ke WhatsApp jika belum tertaut.</div>
                         </div>
                     </label>
 
                     <label class="telegram-channel-card">
                         <input type="radio" name="notif_channel_laporan" value="telegram" {{ $user->notif_channel_laporan === 'telegram' ? 'checked' : '' }}>
                         <div class="channel-info">
-                            <div style="font-size: 0.9rem; color: #111827;">Telegram Saja</div>
-                            <div class="text-muted" style="font-size: 0.8rem; color: #6b7280;">Hanya kirimkan notifikasi ke chat Telegram yang tertaut.</div>
+                            <div class="font-weight-bold text-dark" style="font-size: 0.9rem;">Telegram Saja</div>
+                            <div class="text-muted small">Hanya kirimkan notifikasi ke chat Telegram yang tertaut.</div>
                         </div>
                     </label>
 
                     <label class="telegram-channel-card">
                         <input type="radio" name="notif_channel_laporan" value="whatsapp" {{ $user->notif_channel_laporan === 'whatsapp' ? 'checked' : '' }}>
                         <div class="channel-info">
-                            <div style="font-size: 0.9rem; color: #111827;">WhatsApp Saja</div>
-                            <div class="text-muted" style="font-size: 0.8rem; color: #6b7280;">Hanya kirimkan update notifikasi melalui nomor WhatsApp profil.</div>
+                            <div class="font-weight-bold text-dark" style="font-size: 0.9rem;">WhatsApp Saja</div>
+                            <div class="text-muted small">Hanya kirimkan update notifikasi melalui nomor WhatsApp profil.</div>
                         </div>
                     </label>
                 </div>
 
-                <button type="submit" class="btn btn-sm btn-dark" style="background: #000; color: #fff; border: 1px solid #000; border-radius: 8px; padding: 7px 18px; font-weight: 600; cursor: pointer;">
+                <button type="submit" class="telegram-btn-brand">
                     Simpan Preferensi Saluran
                 </button>
             </form>
@@ -239,29 +238,29 @@
 
     @if($showAdminGroupInfo)
         <!-- Admin Group ID Information -->
-        <div class="mt-4 pt-3 border-top" style="border-top: 1px solid #e5e7eb; padding-top: 16px; margin-top: 20px;">
-            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2" style="display: flex; justify-content: space-between; align-items: center;">
-                <h5 style="font-weight: 700; font-size: 0.95rem; margin-bottom: 0; color: #111827;">
-                    <i class="bi bi-shield-lock mr-1 text-primary"></i> Pengaturan Forum Grup Telegram Admin
-                </h5>
+        <div class="mt-3 pt-3 border-top">
+            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap" style="gap: 8px;">
+                <h4 class="h6 font-weight-bold text-dark mb-0">
+                    <i class="bi bi-shield-lock mr-1" style="color: #5417d7;" aria-hidden="true"></i> Pengaturan Forum Grup Telegram Admin
+                </h4>
                 @if($adminGroupId)
-                    <span class="badge badge-success px-2 py-1" style="font-size: 0.75rem; background-color: #10b981; color: #fff; border-radius: 6px;">
-                        <i class="bi bi-check-circle mr-1"></i> Terkonfigurasi
+                    <span class="dash-badge dash-badge-success">
+                        <i class="bi bi-check-circle" aria-hidden="true"></i> Terkonfigurasi
                     </span>
                 @else
-                    <span class="badge badge-warning px-2 py-1" style="font-size: 0.75rem; background-color: #f59e0b; color: #fff; border-radius: 6px;">
-                        <i class="bi bi-exclamation-circle mr-1"></i> Belum Dikonfigurasi
+                    <span class="dash-badge dash-badge-warning">
+                        <i class="bi bi-exclamation-circle" aria-hidden="true"></i> Belum Dikonfigurasi
                     </span>
                 @endif
             </div>
-            <div class="p-3 rounded-2" style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;">
-                <div class="text-sm mb-1" style="font-size: 0.85rem; color: #334155;">
-                    <b>TELEGRAM_ADMIN_GROUP_ID (dari .env):</b>
-                    <code style="background: #e2e8f0; padding: 2px 8px; border-radius: 4px; font-weight: bold; color: #0f172a;">
+            <div class="p-3 rounded" style="background: #f8fafc; border: 1px solid #cbd5e1;">
+                <div class="small mb-1 text-dark" style="word-break: break-all;">
+                    <strong>TELEGRAM_ADMIN_GROUP_ID (dari .env):</strong>
+                    <code style="background: #e2e8f0; padding: 2px 8px; border-radius: 4px; font-weight: 700; color: #0f172a;">
                         {{ $adminGroupId ?: '(Belum dikonfigurasi di file .env)' }}
                     </code>
                 </div>
-                <div class="text-muted" style="font-size: 0.8rem; color: #64748b;">
+                <div class="text-muted small">
                     Tiket garansi baru, pengingat SLA, dan eskalasi otomatis diteruskan ke forum topik grup ini untuk penanganan bersama tim admin.
                 </div>
             </div>
@@ -269,27 +268,27 @@
     @endif
 </div>
 
-<!-- Embedded Scoped Styling & Script -->
+@once
 <style>
     .telegram-badge-status {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: 6px 14px;
+        padding: 5px 12px;
         border-radius: 9999px;
-        font-size: 0.8rem;
+        font-size: 0.75rem;
         font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.5px;
+        letter-spacing: 0.04em;
     }
     .telegram-badge-connected {
         background-color: #dcfce7;
-        color: #166534;
+        color: #15803d;
         border: 1px solid #86efac;
     }
     .telegram-badge-blocked {
         background-color: #fee2e2;
-        color: #991b1b;
+        color: #b91c1c;
         border: 1px solid #fca5a5;
     }
     .telegram-badge-unlinked {
@@ -300,22 +299,106 @@
     .telegram-channel-card {
         border: 1px solid #e5e7eb;
         border-radius: 12px;
-        padding: 14px 16px;
+        padding: 12px 14px;
+        min-height: 48px;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 12px;
-        background: #fff;
+        background: #ffffff;
+        margin-bottom: 0;
+    }
+    .telegram-channel-card input[type="radio"] {
+        width: 18px;
+        height: 18px;
+        margin-top: 2px;
+        accent-color: #5417d7;
+        flex-shrink: 0;
     }
     .telegram-channel-card:hover {
-        border-color: #000000;
-        background-color: #fafafa;
+        border-color: #5417d7;
+        background-color: #faf8ff;
     }
-    .telegram-channel-card input[type="radio"]:checked + .channel-info {
+    .telegram-btn-primary {
+        background-color: #006699;
+        border: 1px solid #006699;
+        color: #ffffff !important;
         font-weight: 700;
+        font-size: 0.875rem;
+        min-height: 44px;
+        padding: 8px 18px;
+        border-radius: 10px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        text-decoration: none !important;
+        transition: background-color 0.15s ease;
+    }
+    .telegram-btn-primary:hover {
+        background-color: #00527a;
+        border-color: #00527a;
+    }
+    .telegram-btn-brand {
+        background-color: #5417d7;
+        border: 1px solid #5417d7;
+        color: #ffffff !important;
+        font-weight: 700;
+        font-size: 0.875rem;
+        min-height: 44px;
+        padding: 8px 20px;
+        border-radius: 10px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: background-color 0.15s ease;
+    }
+    .telegram-btn-brand:hover {
+        background-color: #4312ad;
+        border-color: #4312ad;
+    }
+    .telegram-btn-secondary {
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #374151 !important;
+        min-height: 44px;
+        padding: 8px 16px;
+        border-radius: 10px;
+        font-weight: 600;
+        font-size: 0.875rem;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+    }
+    .telegram-btn-secondary:hover {
+        background: #f3f4f6;
+    }
+    .telegram-btn-danger-outline {
+        border: 1px solid #b91c1c;
+        background: #ffffff;
+        color: #b91c1c !important;
+        min-height: 44px;
+        padding: 8px 14px;
+        border-radius: 10px;
+        font-weight: 700;
+        font-size: 0.84rem;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+    }
+    .telegram-btn-danger-outline:hover {
+        background: #fef2f2;
     }
 </style>
+@endonce
 
 <script>
     (function() {
@@ -354,7 +437,7 @@
                     if (typeof Swal !== 'undefined') {
                         Swal.fire({
                             icon: 'success',
-                            title: 'Tautan Telegram Dibuat!',
+                            title: 'Tautan Telegram Dibuat',
                             text: 'Silakan klik tombol Buka Bot Telegram untuk menyelesaikan penautan (berlaku 15 menit).',
                             confirmButtonText: 'Buka Telegram Sekarang',
                             showCancelButton: true,
@@ -375,7 +458,7 @@
                     }
                 }
             })
-            .catch(err => {
+            .catch(() => {
                 if (btn) {
                     btn.disabled = false;
                     btn.innerHTML = '<i class="bi bi-link-45deg mr-1"></i> Buat Tautan Telegram';
@@ -396,12 +479,12 @@
                         toast: true,
                         position: 'top-end',
                         icon: 'success',
-                        title: 'URL tautan Telegram disalin ke clipboard!',
+                        title: 'URL tautan Telegram disalin ke clipboard.',
                         showConfirmButton: false,
                         timer: 2000
                     });
                 } else {
-                    alert('URL tautan Telegram disalin!');
+                    alert('URL tautan Telegram disalin.');
                 }
             });
         };
@@ -415,8 +498,8 @@
                     text: 'Anda tidak akan menerima notifikasi tiket dan laporan melalui bot Telegram lagi.',
                     icon: 'warning',
                     showCancelButton: true,
-                    confirmButtonColor: '#dc2626',
-                    cancelButtonColor: '#6b7280',
+                    confirmButtonColor: '#b91c1c',
+                    cancelButtonColor: '#4b5563',
                     confirmButtonText: 'Ya, Putuskan',
                     cancelButtonText: 'Batal'
                 }).then((result) => {
@@ -433,4 +516,3 @@
         };
     })();
 </script>
-
