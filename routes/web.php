@@ -176,6 +176,9 @@ Route::controller(\App\Http\Controllers\CustomerNewsController::class)->group(fu
 });
 
 // Event & Promo Tanggal Kembar Publik
+Route::get('/duabelas', function () {
+    return view('event.duabelas');
+})->name('event.duabelas');
 Route::get('/event', [EventPublicController::class, 'index'])->name('event.index');
 Route::get('/event/{slug}', [EventPublicController::class, 'show'])->name('event.show');
 
@@ -219,6 +222,10 @@ Route::middleware('auth')->group(function () {
             Route::get('/metode_pembayaran/{order_id}', 'metode_pembayaran')->name('metode_pembayaran');
             Route::get('/metode_pembayaran/{order_id}/fee', 'checkoutFee')->name('metode_pembayaran.fee')->middleware('throttle:30,1');
             Route::post('/metode_pembayaran/{order_id}/generate', 'generate_transaksi')->name('metode_pembayaran.generate');
+            // Fallback: akses GET ke endpoint POST (refresh/back/redirect browser) dikembalikan ke halaman pilih metode, bukan 405.
+            Route::get('/metode_pembayaran/{order_id}/generate', function (string $order_id) {
+                return redirect()->route('metode_pembayaran', ['order_id' => $order_id]);
+            });
             Route::post('/metode_pembayaran/{order_id}/ganti-metode', 'switch_metode')->name('metode_pembayaran.switch');
             Route::post('/metode_pembayaran/{order_id}/batal', 'batalkan_pesanan')->name('metode_pembayaran.cancel');
             Route::get('/bukti_pembayaran/status/{order_id}', 'status')->name('bukti_pembayaran.status');
