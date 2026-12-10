@@ -73,7 +73,7 @@ class MidtransController extends Controller
             $fraud_status = $request->fraud_status;
         }
 
-        $pembelian = Pembelian::where('order_id', $order_id)->first();
+        $pembelian = Pembelian::findByOrderIdOrAttempt($order_id);
 
         if ($pembelian) {
             return $this->handlePremiumCallback($request, $pembelian, $order_id, $transaction_status, $fraud_status);
@@ -116,6 +116,7 @@ class MidtransController extends Controller
                 'payment_gateway' => 'midtrans',
                 'gross_amount' => $grossAmount,
                 'transaction_id' => $request->transaction_id,
+                'matched_order_id' => $order_id,
             ]);
 
             return response()->json(['message' => 'payment processed']);

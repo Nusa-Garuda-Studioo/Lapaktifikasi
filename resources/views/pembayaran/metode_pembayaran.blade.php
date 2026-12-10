@@ -305,15 +305,15 @@
                     @endif
 
                     <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-3 border-t border-[#E5E7EB]">
-                        <button type="button" onclick="window.location.href='{{ route('metode_pembayaran', ['order_id' => $pembelian->order_id, 'refresh' => 1]) }}'" class="pay-btn-secondary">
+                        <button type="button" id="btn-check-status-now" data-action-group="payment-actions" class="pay-btn-secondary">
                             <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
                             <span>Cek Status Sekarang</span>
                         </button>
-                        <button type="button" id="btn-switch-method" class="pay-btn-secondary">
+                        <button type="button" id="btn-switch-method" data-action-group="payment-actions" class="pay-btn-secondary">
                             <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
                             <span>Ganti Metode Pembayaran</span>
                         </button>
-                        <button type="button" id="btn-cancel-order" class="pay-btn-danger">
+                        <button type="button" id="btn-cancel-order" data-action-group="payment-actions" class="pay-btn-danger">
                             <i class="bi bi-x-circle" aria-hidden="true"></i>
                             <span>Batalkan Pesanan</span>
                         </button>
@@ -430,22 +430,62 @@
                         @endif
 
                         <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-4 border-t border-[#E5E7EB]">
-                            <button type="button" onclick="window.location.href='{{ route('metode_pembayaran', ['order_id' => $pembelian->order_id, 'refresh' => 1]) }}'" class="pay-btn-secondary">
+                            <button type="button" id="btn-check-status-now" data-action-group="payment-actions" class="pay-btn-secondary">
                                 <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
                                 <span>Cek Status Sekarang</span>
                             </button>
                             <div class="flex flex-col sm:flex-row gap-2.5">
-                                <button type="button" id="btn-switch-method" class="pay-btn-secondary">
+                                <button type="button" id="btn-switch-method" data-action-group="payment-actions" class="pay-btn-secondary">
                                     <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
                                     <span>Ganti Metode</span>
                                 </button>
-                                <button type="button" id="btn-cancel-order" class="pay-btn-danger">
+                                <button type="button" id="btn-cancel-order" data-action-group="payment-actions" class="pay-btn-danger">
                                     <i class="bi bi-x-circle" aria-hidden="true"></i>
                                     <span>Batalkan Pesanan</span>
                                 </button>
                             </div>
                         </div>
                     @endif
+                </div>
+
+            <!-- STATE B2: TRANSAKSI AKTIF MIDTRANS SNAP (AUTO-POLLING TANPA REFRESH) -->
+            @elseif(isset($hasActiveTransaction) && $hasActiveTransaction && $pembelian->payment_gateway === 'midtrans')
+                <div class="rounded-2xl border border-[#CBD5E1] bg-white p-5 sm:p-6 text-center space-y-4">
+                    <div class="w-12 h-12 rounded-2xl bg-[#EEF2FF] text-[#5417D7] flex items-center justify-center mx-auto text-2xl">
+                        <i class="bi bi-credit-card-2-front" aria-hidden="true"></i>
+                    </div>
+                    <div>
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-xs font-bold mb-2">
+                            <i class="bi bi-clock-history" aria-hidden="true"></i>
+                            <span>Menunggu Pembayaran Midtrans</span>
+                        </div>
+                        <h2 class="font-display font-bold text-[#111827] text-lg mb-1">Tagihan Midtrans Sedang Aktif</h2>
+                        <p class="text-sm text-[#4B5563] mb-0">
+                            Tagihan sebesar <strong>Rp {{ number_format($orderAmount, 0, ',', '.') }}</strong> sedang menunggu pembayaran. Halaman ini memeriksa status pembayaran secara otomatis tanpa perlu refresh.
+                        </p>
+                    </div>
+                    @if(!empty($midtransSnapToken))
+                        <div class="pt-1">
+                            <button type="button" id="btn-reopen-midtrans" data-snap-token="{{ $midtransSnapToken }}" data-action-group="payment-actions" class="pay-btn-primary w-full sm:w-auto">
+                                <i class="bi bi-window-stack" aria-hidden="true"></i>
+                                <span>Buka Kembali Jendela Pembayaran</span>
+                            </button>
+                        </div>
+                    @endif
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-3 border-t border-[#E5E7EB]">
+                        <button type="button" id="btn-check-status-now" data-action-group="payment-actions" class="pay-btn-secondary">
+                            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                            <span>Cek Status Sekarang</span>
+                        </button>
+                        <button type="button" id="btn-switch-method" data-action-group="payment-actions" class="pay-btn-secondary">
+                            <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+                            <span>Ganti Metode Pembayaran</span>
+                        </button>
+                        <button type="button" id="btn-cancel-order" data-action-group="payment-actions" class="pay-btn-danger">
+                            <i class="bi bi-x-circle" aria-hidden="true"></i>
+                            <span>Batalkan Pesanan</span>
+                        </button>
+                    </div>
                 </div>
 
             <!-- STATE C: PILIH METODE PEMBAYARAN (SMART PAYMENT SELECTOR) -->
@@ -803,8 +843,167 @@
         syncSelectionFromRadio(initiallyChecked);
     }
 
-    // Countdown Timer (terhitung langsung & format HH:MM:SS bila >= 1 jam)
-    let pollTimer = null;
+    // Countdown Timer (tersinkron dengan waktu server, tanpa selisih jam perangkat)
+    let activePoller = null;
+    let countdownInterval = null;
+    const serverOffsetMs = ({{ now()->timestamp }} * 1000) - Date.now();
+    const STATUS_API_URL = @json($isPremiumOrder ? route('bukti_pembayaran.status_api', $pembelian->order_id) : null);
+
+    // Render Kartu Sukses In-Place (tanpa reload halaman!)
+    function renderInPlaceSuccess(data) {
+        if (activePoller) activePoller.stop();
+        if (countdownInterval) clearInterval(countdownInterval);
+        const timerEl = document.getElementById('countdown-timer');
+        if (timerEl) timerEl.textContent = 'LUNAS';
+
+        const errorBox = document.getElementById('payment-classified-error');
+        if (errorBox) errorBox.classList.add('hidden');
+
+        // Sembunyikan area pembayaran aktif / pilihan metode
+        const payBody = document.querySelector('.rounded-2xl.border.bg-white, #smart-payment-selector');
+        const mainCardBody = document.querySelector('#metode-pembayaran-body') || (payBody ? payBody.parentElement : null);
+
+        let successContainer = document.getElementById('lp-inplace-success-card');
+        if (!successContainer) {
+            successContainer = document.createElement('div');
+            successContainer.id = 'lp-inplace-success-card';
+            if (mainCardBody) {
+                Array.from(mainCardBody.children).forEach(function (ch) {
+                    if (ch.id !== 'payment-classified-error') ch.classList.add('hidden');
+                });
+                mainCardBody.appendChild(successContainer);
+            }
+        }
+
+        let primaryActionHtml = '';
+        let statusTitle = 'Pembayaran Berhasil Dikonfirmasi!';
+        let statusDesc = 'Pesanan Anda sudah aktif dan siap langsung digunakan tanpa perlu memuat ulang halaman.';
+        let badgeHtml = '<div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DCFCE7] text-[#15803D] text-xs font-bold mb-2"><i class="bi bi-check-circle-fill" aria-hidden="true"></i><span>Lunas &amp; Aktif</span></div>';
+
+        if (data.awaiting_stock) {
+            statusTitle = 'Pembayaran Diterima, Stok Sedang Disiapkan';
+            statusDesc = 'Pelunasan Anda sudah tercatat aman. Karena stok varian sedang diisi ulang, sistem otomatis membuatkan tiket prioritas ke Seller & Admin.';
+            badgeHtml = '<div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-xs font-bold mb-2"><i class="bi bi-hourglass-split" aria-hidden="true"></i><span>Menunggu Pengisian Stok</span></div>';
+            primaryActionHtml = '<a href="' + (data.laporan_url || RIWAYAT_URL) + '" class="pay-btn-primary w-full sm:w-auto"><i class="bi bi-chat-left-text-fill" aria-hidden="true"></i><span>Pantau Tiket Prioritas</span></a>';
+        } else if (data.is_digital && data.download_url) {
+            primaryActionHtml = '<a href="' + data.download_url + '" class="pay-btn-primary w-full sm:w-auto"><i class="bi bi-download" aria-hidden="true"></i><span>Download File Digital</span></a>';
+        } else if (data.kredensial_url) {
+            primaryActionHtml = '<button type="button" id="btn-inplace-view-kredensial" class="pay-btn-primary w-full sm:w-auto"><i class="bi bi-key-fill" aria-hidden="true"></i><span>Lihat Akun &amp; Password</span></button>';
+        }
+
+        const invoiceBtnHtml = data.invoice_url
+            ? '<a href="' + data.invoice_url + '" target="_blank" class="pay-btn-secondary w-full sm:w-auto"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i><span>Unduh Invoice PDF</span></a>'
+            : '';
+
+        successContainer.innerHTML =
+            '<div class="rounded-2xl border border-[#86EFAC] bg-white p-5 sm:p-7 text-center space-y-4">' +
+                '<div class="w-14 h-14 rounded-2xl bg-[#DCFCE7] text-[#15803D] flex items-center justify-center mx-auto text-3xl">' +
+                    '<i class="bi bi-check-lg" aria-hidden="true"></i>' +
+                '</div>' +
+                '<div>' + badgeHtml +
+                    '<h2 class="font-display font-bold text-[#111827] text-xl mb-1">' + statusTitle + '</h2>' +
+                    '<p class="text-sm text-[#4B5563] max-w-md mx-auto mb-0">' + statusDesc + '</p>' +
+                '</div>' +
+                '<div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-2">' +
+                    primaryActionHtml + invoiceBtnHtml +
+                    '<a href="' + (data.riwayat_url || RIWAYAT_URL) + '" class="pay-btn-secondary w-full sm:w-auto"><i class="bi bi-receipt" aria-hidden="true"></i><span>Ke Riwayat Pesanan</span></a>' +
+                '</div>' +
+                '<div id="lp-inplace-kredensial-box" class="hidden text-left rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-4 space-y-3 mt-3"></div>' +
+            '</div>';
+
+        const viewBtn = document.getElementById('btn-inplace-view-kredensial');
+        if (viewBtn && data.kredensial_url) {
+            viewBtn.addEventListener('click', function () {
+                const runFn = window.LpGuard ? window.LpGuard.runLocked : function (_, __, fn) { return fn(); };
+                runFn('inplace_kredensial', { button: viewBtn, loadingText: 'Memuat akun...' }, async function () {
+                    const res = await fetch(data.kredensial_url, { headers: { 'Accept': 'application/json' } });
+                    const kred = await res.json().catch(() => ({}));
+                    const box = document.getElementById('lp-inplace-kredensial-box');
+                    if (!box) return;
+                    if (kred.awaiting_stock) {
+                        box.innerHTML = '<div class="text-sm text-[#92400E] font-semibold">' + (window.LpLive ? window.LpLive.escapeHtml(kred.error) : kred.error) + '</div>';
+                        box.classList.remove('hidden');
+                        return;
+                    }
+                    if (!res.ok) {
+                        showToast('error', kred.error || 'Gagal memuat kredensial akun.');
+                        return;
+                    }
+                    const esc = window.LpLive ? window.LpLive.escapeHtml : function (s) { return s; };
+                    box.innerHTML =
+                        '<div class="text-xs font-bold text-[#15803D]">Kredensial Akun Anda (Simpan dengan aman):</div>' +
+                        '<div><div class="text-xs text-[#4B5563] font-semibold">Email / Username</div><div class="font-mono text-sm font-bold text-[#111827] bg-white border border-[#E5E7EB] rounded-lg px-3 py-2 mt-1 select-all">' + esc(kred.email_username) + '</div></div>' +
+                        '<div><div class="text-xs text-[#4B5563] font-semibold">Password</div><div class="font-mono text-sm font-bold text-[#111827] bg-white border border-[#E5E7EB] rounded-lg px-3 py-2 mt-1 select-all">' + esc(kred.password) + '</div></div>' +
+                        (kred.catatan ? '<div><div class="text-xs text-[#4B5563] font-semibold">Catatan Akses</div><div class="text-sm text-[#111827] bg-white border border-[#E5E7EB] rounded-lg px-3 py-2 mt-1 whitespace-pre-line">' + esc(kred.catatan) + '</div></div>' : '');
+                    box.classList.remove('hidden');
+                });
+            });
+        }
+
+        if (window.LpLive) window.LpLive.toast('Pembayaran berhasil dikonfirmasi!', 'success');
+    }
+
+    function hideActivePaymentWidgetsOnExpire() {
+        document.querySelectorAll('#smart-payment-selector, #pay-button, #btn-reopen-midtrans').forEach(function (el) {
+            el.disabled = true;
+            el.classList.add('opacity-50', 'pointer-events-none');
+        });
+        document.querySelectorAll('img[alt*="QR"], #tripay-pay-code').forEach(function (el) {
+            const box = el.closest('.rounded-xl, .rounded-2xl');
+            if (box) box.classList.add('hidden');
+        });
+    }
+
+    function handleStatusResponse(data) {
+        if (!data || !data.status) return false;
+        if (data.status === 'rotated' && data.redirect_url) {
+            if (activePoller) activePoller.stop();
+            window.location.href = data.redirect_url;
+            return true;
+        }
+        if (data.status === 'success') {
+            renderInPlaceSuccess(data);
+            return true;
+        }
+        if (['expired', 'failed', 'cancelled'].includes(data.status)) {
+            if (activePoller) activePoller.stop();
+            if (countdownInterval) clearInterval(countdownInterval);
+            hideActivePaymentWidgetsOnExpire();
+            showClassifiedError({
+                error_category: 'payment_rule',
+                title: 'Status Transaksi Berubah',
+                error: data.status === 'expired'
+                    ? 'Tagihan pembayaran telah kedaluwarsa.'
+                    : 'Transaksi pembayaran dibatalkan atau gagal diproses.',
+                suggestion: 'Silakan periksa riwayat atau buat pesanan baru.',
+                redirect_url: RIWAYAT_URL,
+                redirect_label: 'Lihat Riwayat Pesanan'
+            });
+            return true;
+        }
+        return false;
+    }
+
+    function startPaymentPoller() {
+        if (!STATUS_API_URL || !window.LpLive) return;
+        if (activePoller) return;
+        activePoller = window.LpLive.poll({
+            id: 'payment_status_poll',
+            url: STATUS_API_URL,
+            intervalMs: 3500,
+            maxIntervalMs: 8000,
+            pauseWhenModalOpen: false,
+            pauseWhenTyping: false,
+            immediate: false,
+            onData: function (data) {
+                return handleStatusResponse(data);
+            },
+            shouldStop: function (data) {
+                return data && ['success', 'expired', 'failed', 'cancelled', 'rotated'].includes(data.status);
+            }
+        });
+    }
+
     @if(isset($reserved_expired_at))
     (function initCountdown() {
         const expiredTime = new Date(@json($reserved_expired_at->toIso8601String())).getTime();
@@ -812,21 +1011,35 @@
         if (!timerEl) return;
 
         function renderTick() {
-            const distance = expiredTime - Date.now();
+            const nowServerMs = Date.now() + serverOffsetMs;
+            const distance = expiredTime - nowServerMs;
             if (distance <= 0) {
                 clearInterval(countdownInterval);
-                if (pollTimer) clearInterval(pollTimer);
-                timerEl.textContent = 'HABIS';
-                const payBtn = document.getElementById('pay-button');
-                if (payBtn) payBtn.disabled = true;
-                showClassifiedError({
-                    error_category: 'payment_rule',
-                    title: 'Batas Waktu Pembayaran Habis',
-                    error: 'Waktu pembayaran untuk pesanan ini sudah berakhir sehingga pesanan otomatis dibatalkan.',
-                    suggestion: 'Silakan buat pesanan baru dari katalog produk.',
-                    redirect_url: CATALOG_URL,
-                    redirect_label: 'Kembali ke Katalog'
-                });
+                timerEl.textContent = 'MEMERIKSA...';
+                hideActivePaymentWidgetsOnExpire();
+
+                // Verifikasi terakhir ke backend sebelum menandai kedaluwarsa (cegah telat 1 detik dari pembayaran lunas)
+                if (STATUS_API_URL) {
+                    fetch(STATUS_API_URL, { headers: { 'Accept': 'application/json' } })
+                        .then(r => (r.ok ? r.json() : null))
+                        .then(data => {
+                            if (data && handleStatusResponse(data)) return;
+                            timerEl.textContent = 'HABIS';
+                            showClassifiedError({
+                                error_category: 'payment_rule',
+                                title: 'Batas Waktu Pembayaran Habis',
+                                error: 'Waktu pembayaran untuk pesanan ini sudah berakhir sehingga pesanan otomatis dibatalkan.',
+                                suggestion: 'Silakan buat pesanan baru dari katalog produk.',
+                                redirect_url: CATALOG_URL,
+                                redirect_label: 'Kembali ke Katalog'
+                            });
+                        })
+                        .catch(() => {
+                            timerEl.textContent = 'HABIS';
+                        });
+                } else {
+                    timerEl.textContent = 'HABIS';
+                }
                 return;
             }
 
@@ -842,50 +1055,55 @@
         }
 
         renderTick();
-        const countdownInterval = setInterval(renderTick, 1000);
+        countdownInterval = setInterval(renderTick, 1000);
     })();
     @endif
 
-    // Active Transaction Polling (menangani semua terminal status: success, expired, failed, cancelled)
+    // Active Transaction Polling (berjalan untuk TriPay, Pakasir, DAN Midtrans Snap)
     @if($isPremiumOrder && isset($hasActiveTransaction) && $hasActiveTransaction)
-    (function initPolling() {
-        const statusApiUrl = @json(route('bukti_pembayaran.status_api', $pembelian->order_id));
-
-        function pollStatus() {
-            if (document.hidden) return;
-            fetch(statusApiUrl, { headers: { 'Accept': 'application/json' } })
-                .then(res => (res.ok ? res.json() : null))
-                .then(data => {
-                    if (!data || !data.status) return;
-                    if (data.status === 'success') {
-                        if (pollTimer) clearInterval(pollTimer);
-                        window.location.href = RIWAYAT_URL;
-                    } else if (['expired', 'failed', 'cancelled'].includes(data.status)) {
-                        if (pollTimer) clearInterval(pollTimer);
-                        showClassifiedError({
-                            error_category: 'payment_rule',
-                            title: 'Status Transaksi Berubah',
-                            error: data.status === 'expired'
-                                ? 'Tagihan pembayaran telah kedaluwarsa.'
-                                : 'Transaksi pembayaran dibatalkan atau gagal diproses.',
-                            suggestion: 'Silakan periksa riwayat atau buat pesanan baru.',
-                            redirect_url: RIWAYAT_URL,
-                            redirect_label: 'Lihat Riwayat Pesanan'
-                        });
-                    }
-                })
-                .catch(() => {});
-        }
-
-        pollTimer = setInterval(pollStatus, 6000);
-        document.addEventListener('visibilitychange', function () {
-            if (!document.hidden) pollStatus();
-        });
-        window.addEventListener('pageshow', function (event) {
-            if (event.persisted) window.location.reload();
-        });
-    })();
+    startPaymentPoller();
     @endif
+
+    const checkNowBtn = document.getElementById('btn-check-status-now');
+    if (checkNowBtn && STATUS_API_URL) {
+        checkNowBtn.addEventListener('click', function () {
+            const runFn = window.LpGuard ? window.LpGuard.runLocked : function (_, __, fn) { return fn(); };
+            runFn('check_status_now', { group: 'payment-actions', button: checkNowBtn, loadingText: 'Memeriksa...' }, async function () {
+                const res = await fetch(STATUS_API_URL, { headers: { 'Accept': 'application/json' } });
+                const data = await res.json().catch(() => ({}));
+                if (!handleStatusResponse(data) && window.LpLive) {
+                    window.LpLive.toast('Pembayaran masih menunggu. Halaman akan otomatis terbarui begitu lunas.', 'info');
+                }
+            });
+        });
+    }
+
+    const reopenMidtransBtn = document.getElementById('btn-reopen-midtrans');
+    if (reopenMidtransBtn) {
+        reopenMidtransBtn.addEventListener('click', function () {
+            const token = reopenMidtransBtn.dataset.snapToken;
+            if (!token || typeof window.snap === 'undefined') {
+                showClassifiedError({
+                    error_category: 'system_gateway',
+                    title: 'Jendela Midtrans Belum Siap',
+                    error: 'Script Midtrans belum termuat. Silakan coba muat ulang halaman atau klik Ganti Metode.'
+                });
+                return;
+            }
+            window.snap.pay(token, {
+                onSuccess: function () {
+                    if (activePoller) activePoller.triggerNow();
+                    else startPaymentPoller();
+                },
+                onPending: function () {
+                    startPaymentPoller();
+                },
+                onClose: function () {
+                    if (activePoller) activePoller.triggerNow();
+                }
+            });
+        });
+    }
 
     // Copy VA / Pay Code
     window.copyTripayCode = function () {
@@ -1089,14 +1307,16 @@
                 }
 
                 if (gateway === 'midtrans' && data.snapToken) {
+                    // Mulai polling otomatis untuk Midtrans Snap agar status lunas terdeteksi in-place walau popup ditutup
+                    startPaymentPoller();
                     window.snap.pay(data.snapToken, {
                         onSuccess: function () {
-                            showToast('success', 'Pembayaran berhasil dikonfirmasi.');
-                            setTimeout(() => { window.location.href = RIWAYAT_URL; }, 900);
+                            if (activePoller) activePoller.triggerNow();
+                            else startPaymentPoller();
                         },
                         onPending: function () {
-                            showToast('info', 'Instruksi pembayaran telah dibuat. Silakan selesaikan pembayaran Anda.');
-                            window.location.href = @json(route('bukti_pembayaran.status', $pembelian->order_id));
+                            showToast('info', 'Instruksi pembayaran telah dibuat. Halaman ini akan otomatis diperbarui begitu pembayaran lunas.');
+                            startPaymentPoller();
                         },
                         onError: function (result) {
                             const alt = findFirstEligibleAlternative('midtrans');
@@ -1112,16 +1332,19 @@
                             });
                         },
                         onClose: function () {
-                            showToast('info', 'Jendela pembayaran ditutup. Anda bisa klik Lanjutkan Pembayaran lagi kapan saja sebelum waktu habis.');
+                            showToast('info', 'Jendela pembayaran ditutup. Halaman tetap memantau status pembayaran Anda secara otomatis.');
+                            if (activePoller) activePoller.triggerNow();
                         }
                     });
                 } else if (gateway === 'pakasir' && data.success) {
+                    payButton.disabled = true;
                     if (data.redirect_url) {
                         window.location.href = data.redirect_url;
                     } else {
                         window.location.reload();
                     }
                 } else if (gateway === 'tripay' && data.success) {
+                    payButton.disabled = true;
                     if (data.data && data.data.checkout_url && !data.data.pay_code && !data.data.qr_url && !data.data.qr_string) {
                         window.location.href = data.data.checkout_url;
                     } else {

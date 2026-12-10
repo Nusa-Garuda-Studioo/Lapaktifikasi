@@ -20,19 +20,20 @@ class TelegramLinkService
      */
     public function createLinkToken(User $user): array
     {
-        // Invalidate token lama milik user
-        TelegramLinkToken::where('user_id', $user->id)->delete();
-
         $plainToken = bin2hex(random_bytes(16));
         $tokenHash = hash('sha256', $plainToken);
         $expiresAt = now()->addMinutes(10);
 
-        TelegramLinkToken::create([
-            'user_id' => $user->id,
-            'token_hash' => $tokenHash,
-            'expires_at' => $expiresAt,
-            'used_at' => null,
-        ]);
+        DB::transaction(function () use ($user, $tokenHash, $expiresAt) {
+            TelegramLinkToken::where('user_id', $user->id)->lockForUpdate()->delete();
+
+            TelegramLinkToken::create([
+                'user_id' => $user->id,
+                'token_hash' => $tokenHash,
+                'expires_at' => $expiresAt,
+                'used_at' => null,
+            ]);
+        });
 
         $botUsername = (string) config('services.telegram.bot_username');
         $url = "https://t.me/{$botUsername}?start={$plainToken}";
@@ -70,55 +71,61 @@ class TelegramLinkService
             throw new TelegramLinkException('Token penautan sudah kedaluwarsa. Silakan buat tautan baru melalui website Lapaktifikasi.');
         }
 
-        // Cek apakah chatId sudah tertaut ke user lain
-        $chatInUse = User::where('telegram_chat_id', $chatId)
-            ->where('id', '!=', $linkToken->user_id)
-            ->exists();
+        try {
+            return DB::transaction(function () use ($linkToken, $chatId, $username) {
+                $linkToken = TelegramLinkToken::whereKey($linkToken->id)->lockForUpdate()->first();
+                if (!$linkToken || $linkToken->isUsed() || $linkToken->isExpired()) {
+                    throw new TelegramLinkException('Token penautan tidak berlaku atau sudah digunakan.');
+                }
 
-        if ($chatInUse) {
+                // Cek di dalam transaksi agar race condition chat_id sama tidak melempar DB error mentah
+                $chatInUse = User::where('telegram_chat_id', $chatId)
+                    ->where('id', '!=', $linkToken->user_id)
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($chatInUse) {
+                    throw new TelegramLinkException('Akun Telegram ini sudah tertaut dengan akun Lapaktifikasi yang lain.');
+                }
+
+                /** @var User $user */
+                $user = $linkToken->user()->lockForUpdate()->first();
+
+                if (!$user || $user->is_banned) {
+                    throw new TelegramLinkException('Data pengguna terkait token ini tidak ditemukan.');
+                }
+
+                // Bersihkan format username jika ada prefix '@'
+                $cleanUsername = $username ? ltrim($username, '@') : null;
+
+                $user->update([
+                    'telegram_chat_id' => $chatId,
+                    'telegram_username' => $cleanUsername,
+                    'telegram_linked_at' => now(),
+                    'telegram_blocked_at' => null,
+                ]);
+
+                $linkToken->update([
+                    'used_at' => now(),
+                ]);
+
+                // Jika user adalah Seller, sinkronkan telegram_chat_id toko (jangan buka toko yang dibanned & jangan aktifkan ulang produk arsip secara massal)
+                if ($user->isSeller()) {
+                    $toko = Toko::where('user_id', $user->id)->first();
+                    if ($toko) {
+                        $updateToko = ['telegram_chat_id' => (string) $chatId];
+                        if (!$toko->is_banned && $toko->status !== 'aktif' && $toko->telegram_grace_due_at !== null) {
+                            $updateToko['status'] = 'aktif';
+                        }
+                        $toko->update($updateToko);
+                    }
+                }
+
+                return $user;
+            });
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
             throw new TelegramLinkException('Akun Telegram ini sudah tertaut dengan akun Lapaktifikasi yang lain.');
         }
-
-        return DB::transaction(function () use ($linkToken, $chatId, $username) {
-            $linkToken = TelegramLinkToken::whereKey($linkToken->id)->lockForUpdate()->first();
-            if (!$linkToken || $linkToken->isUsed() || $linkToken->isExpired()) {
-                throw new TelegramLinkException('Token penautan tidak berlaku atau sudah digunakan.');
-            }
-            /** @var User $user */
-            $user = $linkToken->user()->lockForUpdate()->first();
-
-            if (!$user || $user->is_banned) {
-                throw new TelegramLinkException('Data pengguna terkait token ini tidak ditemukan.');
-            }
-
-            // Bersihkan format username jika ada prefix '@'
-            $cleanUsername = $username ? ltrim($username, '@') : null;
-
-            $user->update([
-                'telegram_chat_id' => $chatId,
-                'telegram_username' => $cleanUsername,
-                'telegram_linked_at' => now(),
-                'telegram_blocked_at' => null,
-            ]);
-
-            $linkToken->update([
-                'used_at' => now(),
-            ]);
-
-            // Jika user adalah Seller, sinkronkan telegram_chat_id toko (jangan buka toko yang dibanned & jangan aktifkan ulang produk arsip secara massal)
-            if ($user->isSeller()) {
-                $toko = Toko::where('user_id', $user->id)->first();
-                if ($toko) {
-                    $updateToko = ['telegram_chat_id' => (string) $chatId];
-                    if (!$toko->is_banned && $toko->status !== 'aktif' && $toko->telegram_grace_due_at !== null) {
-                        $updateToko['status'] = 'aktif';
-                    }
-                    $toko->update($updateToko);
-                }
-            }
-
-            return $user;
-        });
     }
 
     /**

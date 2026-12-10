@@ -14,7 +14,25 @@ class SitemapController extends Controller
      */
     public function index(): Response
     {
-        $urls = [];
+        $xml = $this->buildSitemapXml();
+
+        return response($xml, 200, [
+            'Content-Type' => 'application/xml; charset=utf-8',
+            'X-Robots-Tag' => 'noindex' // Sitemap itself shouldn't be indexed as a webpage
+        ]);
+    }
+
+    /**
+     * Generate & cache XML sitemap di Redis (TTL 1 jam, auto-invalidasi saat produk/toko/berita berubah).
+     */
+    public function buildSitemapXml(): string
+    {
+        return app(\App\Services\AppCacheService::class)->remember(
+            \App\Services\AppCacheService::DOMAIN_SITEMAP,
+            'xml_full',
+            3600,
+            function (): string {
+                $urls = [];
 
         // 1. Static Pages
         $staticPages = [
@@ -163,11 +181,10 @@ class SitemapController extends Controller
             $xml .= "  </url>\n";
         }
 
-        $xml .= '</urlset>';
+                $xml .= '</urlset>';
 
-        return response($xml, 200, [
-            'Content-Type' => 'application/xml; charset=utf-8',
-            'X-Robots-Tag' => 'noindex' // Sitemap itself shouldn't be indexed as a webpage
-        ]);
+                return $xml;
+            }
+        );
     }
 }

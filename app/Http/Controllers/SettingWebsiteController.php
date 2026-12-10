@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\SettingWebsite;
+use App\Services\AppCacheService;
 use Illuminate\Support\Facades\File;
 
 class SettingWebsiteController extends Controller
@@ -18,7 +19,42 @@ class SettingWebsiteController extends Controller
             ]
         );
         $pushSubscriptions = \App\Models\PushSubscription::with('user')->latest()->take(30)->get();
-        return view('admin.setting_website.index', compact('settings', 'pushSubscriptions'));
+        $redisTelemetry = app(AppCacheService::class)->getRedisTelemetry();
+        $cacheDomains = AppCacheService::ALL_DOMAINS;
+
+        return view('admin.setting_website.index', compact(
+            'settings',
+            'pushSubscriptions',
+            'redisTelemetry',
+            'cacheDomains'
+        ));
+    }
+
+    public function flushCache(Request $request)
+    {
+        $domain = (string) $request->input('domain', 'all');
+        $cacheService = app(AppCacheService::class);
+
+        if ($domain === 'all') {
+            $cacheService->flushAllPublic();
+            return redirect()->back()->with('success', 'Seluruh cache aplikasi (DB 1) berhasil dibersihkan. Session login user (DB 2) & antrean Queue (DB 0) tetap aman.');
+        }
+
+        if (!array_key_exists($domain, AppCacheService::ALL_DOMAINS)) {
+            return redirect()->back()->with('error', 'Domain cache tidak dikenali.');
+        }
+
+        $cacheService->flushDomain($domain);
+        $label = AppCacheService::ALL_DOMAINS[$domain];
+
+        return redirect()->back()->with('success', "Cache domain '{$label}' berhasil di-refresh (versi domain dinaikkan secara instan).");
+    }
+
+    public function warmupCache()
+    {
+        $result = app(AppCacheService::class)->warmup();
+
+        return redirect()->back()->with('success', "Warmup cache Redis selesai dalam {$result['elapsed_ms']} ms (Landing, Event/War Pool, News, Sitemap, Settings siap melayani traffic).");
     }
 
     public function update(Request $request)

@@ -19,23 +19,28 @@ class CatalogController extends ApiController
      */
     public function getShops(Request $request)
     {
-        $cacheKey = 'api_shops_list_' . md5(json_encode($request->all()));
+        $cacheKey = 'api_shops_list:' . md5(json_encode($request->query()));
 
-        $shops = Cache::remember($cacheKey, 300, function () use ($request) {
-            $search = $request->input('search');
-            $perPage = (int) $request->input('per_page', 12);
+        $shops = app(\App\Services\AppCacheService::class)->remember(
+            \App\Services\AppCacheService::DOMAIN_SHOPS,
+            $cacheKey,
+            300,
+            function () use ($request) {
+                $search = $request->input('search');
+                $perPage = max(1, min(50, (int) $request->input('per_page', 12)));
 
-            $query = Toko::where('status', 'aktif')->where('is_banned', false)->with('badges');
+                $query = Toko::where('status', 'aktif')->where('is_banned', false)->with('badges');
 
-            if ($search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('nama_toko', 'like', '%' . $search . '%')
-                      ->orWhere('informasi_toko', 'like', '%' . $search . '%');
-                });
+                if ($search) {
+                    $query->where(function ($q) use ($search) {
+                        $q->where('nama_toko', 'like', '%' . $search . '%')
+                          ->orWhere('informasi_toko', 'like', '%' . $search . '%');
+                    });
+                }
+
+                return $query->paginate($perPage);
             }
-
-            return $query->paginate($perPage);
-        });
+        );
 
         return $this->sendResponse($shops, 'Daftar toko berhasil diambil');
     }
@@ -113,74 +118,104 @@ class CatalogController extends ApiController
         $kategori = $request->input('kategori') ?? $request->input('tipe_produk'); // 'all', 'premium', 'digital'
         $perPage = (int) $request->input('per_page', 20);
 
-        $query = Produk::where('status', 'aktif')
-            ->whereHas('toko', function($q) {
-                $q->where('status', 'aktif')->where('is_banned', false);
-            });
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = max(1, min(50, (int) $request->input('per_page', 20)));
+        $cacheKey = 'api_catalog:' . md5(json_encode([
+            'search' => mb_strtolower(trim((string) $search)),
+            'toko' => $tokoParam,
+            'kategori' => $kategori,
+            'per_page' => $perPage,
+            'page' => $page,
+        ]));
 
-        if ($kategori && in_array($kategori, ['premium', 'digital'])) {
-            $query->where('tipe_produk', $kategori);
-        }
+        $cached = app(\App\Services\AppCacheService::class)->remember(
+            \App\Services\AppCacheService::DOMAIN_CATALOG,
+            $cacheKey,
+            180,
+            function () use ($search, $tokoParam, $kategori, $perPage) {
+                $query = Produk::where('status', 'aktif')
+                    ->whereHas('toko', function ($q) {
+                        $q->where('status', 'aktif')->where('is_banned', false);
+                    });
 
-        if ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->where('nama_produk', 'like', '%' . $search . '%')
-                  ->orWhere('deskripsi', 'like', '%' . $search . '%');
-            });
-        }
+                if ($kategori && in_array($kategori, ['premium', 'digital'])) {
+                    $query->where('tipe_produk', $kategori);
+                }
 
-        $toko = null;
-        if ($tokoParam) {
-            if (is_numeric($tokoParam)) {
-                $toko = Toko::where('id_toko', $tokoParam)->first();
-            } else {
-                $toko = Toko::where('slug', $tokoParam)->first();
-            }
+                if ($search) {
+                    $query->where(function ($q) use ($search) {
+                        $q->where('nama_produk', 'like', '%' . $search . '%')
+                          ->orWhere('deskripsi', 'like', '%' . $search . '%');
+                    });
+                }
 
-            if (!$toko || $toko->status !== 'aktif' || $toko->is_banned) {
-                return $this->sendError('Toko tidak ditemukan atau tidak aktif', [], 404);
-            }
+                $toko = null;
+                if ($tokoParam) {
+                    $toko = is_numeric($tokoParam)
+                        ? Toko::where('id_toko', $tokoParam)->first()
+                        : Toko::where('slug', $tokoParam)->first();
 
-            $query->where('id_toko', $toko->id_toko);
-        }
+                    if (!$toko || $toko->status !== 'aktif' || $toko->is_banned) {
+                        return ['error' => 'Toko tidak ditemukan atau tidak aktif', 'code' => 404];
+                    }
 
-        $produk = $query->with([
-            'toko.badges',
-            'tipeLayanan' => function ($query) {
-                $query->where('status', 'aktif')
-                    ->with([
-                        'varianLayanan' => function ($vQuery) {
-                            $vQuery->where('status', 'aktif');
+                    $query->where('id_toko', $toko->id_toko);
+                }
+
+                $produk = $query->with([
+                    'toko.badges',
+                    'tipeLayanan' => function ($query) {
+                        $query->where('status', 'aktif')
+                            ->with([
+                                'varianLayanan' => function ($vQuery) {
+                                    $vQuery->where('status', 'aktif');
+                                }
+                            ]);
+                    }
+                ])->paginate($perPage);
+
+                // Batch query stok (hilangkan N+1)
+                $varianIds = [];
+                foreach ($produk as $prod) {
+                    if ($prod->tipe_produk !== 'digital') {
+                        foreach ($prod->tipeLayanan as $tipe) {
+                            foreach ($tipe->varianLayanan as $varian) {
+                                $varianIds[] = $varian->id_varian;
+                            }
                         }
-                    ]);
-            }
-        ])->paginate($perPage);
-
-        // Calculate available stock for each variant
-        foreach ($produk as $prod) {
-            $isDigital = ($prod->tipe_produk === 'digital');
-            foreach ($prod->tipeLayanan as $tipe) {
-                foreach ($tipe->varianLayanan as $varian) {
-                    if ($isDigital) {
-                        $varian->stok_tersedia = 999;
-                    } else {
-                        $varian->stok_tersedia = StokAkun::where('id_varian', $varian->id_varian)
-                            ->where('status', StokStatus::TERSEDIA)
-                            ->count();
                     }
                 }
+                $stockMap = !empty($varianIds)
+                    ? StokAkun::whereIn('id_varian', $varianIds)
+                        ->where('status', StokStatus::TERSEDIA)
+                        ->selectRaw('id_varian, count(*) as total')
+                        ->groupBy('id_varian')
+                        ->pluck('total', 'id_varian')
+                        ->all()
+                    : [];
+
+                foreach ($produk as $prod) {
+                    $isDigital = ($prod->tipe_produk === 'digital');
+                    foreach ($prod->tipeLayanan as $tipe) {
+                        foreach ($tipe->varianLayanan as $varian) {
+                            $varian->stok_tersedia = $isDigital ? 999 : (int) ($stockMap[$varian->id_varian] ?? 0);
+                        }
+                    }
+                }
+
+                $data = ['produk' => $produk];
+                if ($toko) {
+                    $data['toko'] = $toko;
+                }
+                return ['data' => $data];
             }
+        );
+
+        if (isset($cached['error'])) {
+            return $this->sendError($cached['error'], [], (int) ($cached['code'] ?? 404));
         }
 
-        $data = [
-            'produk' => $produk
-        ];
-
-        if ($toko) {
-            $data['toko'] = $toko;
-        }
-
-        return $this->sendResponse($data, 'Katalog produk berhasil diambil');
+        return $this->sendResponse($cached['data'], 'Katalog produk berhasil diambil');
     }
 
     /**

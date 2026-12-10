@@ -18,10 +18,19 @@ class NewsService
      */
     public function getPublishedList(int $perPage = 12): LengthAwarePaginator
     {
-        return News::select(['id', 'judul', 'slug', 'subjudul', 'gambar', 'published_at'])
-            ->published()
-            ->orderBy('published_at', 'desc')
-            ->paginate($perPage);
+        $page = max(1, (int) request()->query('page', 1));
+
+        return app(AppCacheService::class)->remember(
+            AppCacheService::DOMAIN_NEWS,
+            "published_list:pp{$perPage}:p{$page}",
+            1800,
+            function () use ($perPage) {
+                return News::select(['id', 'judul', 'slug', 'subjudul', 'gambar', 'published_at'])
+                    ->published()
+                    ->orderBy('published_at', 'desc')
+                    ->paginate($perPage);
+            }
+        );
     }
 
     /**
@@ -33,12 +42,25 @@ class NewsService
      */
     public function getBySlug(string $slug): News
     {
-        return News::published()
-            ->with(['admin' => function ($query) {
-                $query->select('id', 'name');
-            }])
-            ->where('slug', $slug)
-            ->firstOrFail();
+        $news = app(AppCacheService::class)->remember(
+            AppCacheService::DOMAIN_NEWS,
+            'detail:' . md5($slug),
+            1800,
+            function () use ($slug) {
+                return News::published()
+                    ->with(['admin' => function ($query) {
+                        $query->select('id', 'name');
+                    }])
+                    ->where('slug', $slug)
+                    ->first();
+            }
+        );
+
+        if (!$news) {
+            abort(404);
+        }
+
+        return $news;
     }
 
     /**

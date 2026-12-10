@@ -69,23 +69,53 @@ class CustomerController extends Controller
             return redirect()->back()->withErrors($validator)->withInput()->with('error', $validator->errors()->first());
         }
 
-        if (
-            trim((string) $request->input('name')) === trim((string) $user->name)
-            && $rawPhone === trim((string) $customerRecord->nomor_telepon)
-        ) {
+        $idempotency = app(\App\Services\IdempotencyService::class);
+        $idemKey = $idempotency->extractKey($request);
+
+        $outcome = $idempotency->execute(
+            'customer_profile_update_' . $user->id,
+            $idemKey,
+            function () use ($user, $request, $rawPhone) {
+                $newName = trim((string) $request->input('name'));
+                $changed = false;
+
+                \Illuminate\Support\Facades\DB::transaction(function () use ($user, $newName, $rawPhone, &$changed) {
+                    $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+                    $customerRecord = CustomerModel::where('user_id', $lockedUser->id)->lockForUpdate()->first();
+                    if (!$customerRecord) {
+                        $customerRecord = CustomerModel::create(['user_id' => $lockedUser->id]);
+                    }
+
+                    if ($newName === trim((string) $lockedUser->name) && $rawPhone === trim((string) $customerRecord->nomor_telepon)) {
+                        return;
+                    }
+
+                    $lockedUser->update(['name' => $newName]);
+                    $customerRecord->update(['nomor_telepon' => $rawPhone]);
+                    $changed = true;
+                });
+
+                Cache::forget('customer_user_' . $user->id);
+                $returnTo = $changed ? session()->pull('profile_return_to') : null;
+
+                return [
+                    'changed' => $changed,
+                    'return_to' => $returnTo,
+                ];
+            }
+        );
+
+        $res = $outcome['result'];
+
+        if (!$res['changed']) {
             Session::flash('warning', 'Tidak ada perubahan data profil.');
             return redirect('profile_customer/' . $user->id);
         }
 
-        $user->update(['name' => trim((string) $request->input('name'))]);
-        $customerRecord->update(['nomor_telepon' => $rawPhone]);
-        Cache::forget('customer_user_' . $user->id);
-
-        $returnTo = session()->pull('profile_return_to');
         Session::flash('success', 'Profil Anda berhasil diperbarui.');
 
-        if ($returnTo) {
-            return redirect($returnTo);
+        if (!empty($res['return_to'])) {
+            return redirect($res['return_to']);
         }
 
         return redirect('profile_customer/' . $user->id);

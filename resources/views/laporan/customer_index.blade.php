@@ -141,8 +141,8 @@
 
                 <div class="form-group">
                     <label for="gambar" class="font-weight-bold small text-dark">Upload Screenshot / Gambar (Opsional)</label>
-                    <input type="file" class="form-control-file @error('gambar') is-invalid @enderror" id="gambar" name="gambar" accept="image/*">
-                    <small class="form-text text-muted">Format: JPG, JPEG, PNG. Maksimal 2MB.</small>
+                    <input type="file" class="form-control-file @error('gambar') is-invalid @enderror" id="gambar" name="gambar" accept="image/jpeg,image/png,image/gif,image/webp" data-max-size-mb="5" data-allowed-ext="jpg,jpeg,png,gif,webp">
+                    <small class="form-text text-muted">Format: JPG, JPEG, PNG, GIF, atau WebP. Maksimal 5MB.</small>
                     @error('gambar')
                         <div class="invalid-feedback d-block">{{ $message }}</div>
                     @enderror

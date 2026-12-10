@@ -89,8 +89,9 @@
                                     @forelse($pembelian as $index => $item)
                                     @php
                                         $isPendingActive = ($item->status->value == 'pending') && (!$item->reserved_until || $item->reserved_until > now());
+                                        $isAwaitingStock = $item->isAwaitingStockFulfillment();
                                     @endphp
-                                    <tr>
+                                    <tr data-live-order="{{ $item->order_id }}" data-live-status="{{ $isPendingActive ? 'pending' : ($isAwaitingStock ? 'awaiting_stock' : $item->status->value) }}">
                                         <td>{{ method_exists($pembelian, 'firstItem') && $pembelian->firstItem() !== null ? ($pembelian->firstItem() + $index) : ($index + 1) }}</td>
                                         <td style="font-size: 0.82rem; white-space: nowrap;">{{ $item->created_at->translatedFormat('d F Y, H:i') }}</td>
                                         <td><code style="font-size: 0.75rem; white-space: nowrap;">{{ $item->order_id }}</code></td>
@@ -99,9 +100,11 @@
                                             <small class="text-muted">{{ $item->varianLayanan?->tipeLayanan?->nama_tipe }} ({{ $item->varianLayanan?->nama_varian }})</small>
                                         </td>
                                         <td style="white-space: nowrap; font-weight: 700;">Rp {{ number_format($item->harga_saat_beli, 0, ',', '.') }}</td>
-                                        <td>
+                                        <td data-live-status-cell>
                                             @if($isPendingActive)
                                             <span class="mono-badge mono-badge-pending">Pending</span>
+                                            @elseif($isAwaitingStock)
+                                            <span class="mono-badge mono-badge-pending">Menunggu Stok</span>
                                             @elseif($item->status->value == 'success')
                                             <span class="mono-badge mono-badge-success">Success</span>
                                             @elseif($item->status->value == 'expired' || $item->status->value == 'cancelled' || ($item->status->value == 'pending' && $item->reserved_until && $item->reserved_until <= now()))
@@ -110,7 +113,7 @@
                                             <span class="mono-badge mono-badge-failed">Failed</span>
                                             @endif
                                         </td>
-                                        <td>
+                                        <td data-live-action-cell>
                                             @if($isPendingActive)
                                             <a href="{{ route('metode_pembayaran', $item->order_id) }}" class="btn btn-sm btn-dark font-weight-bold" style="border-radius: 6px; font-size: 0.75rem; padding: 6px 14px; white-space: nowrap;">
                                                 <i class="bi bi-credit-card-fill mr-1"></i> Selesaikan
@@ -300,23 +303,36 @@
     </div>
 
     <script>
-        function viewCredentials(orderId) {
-            fetch("{{ url('premium/kredensial') }}/" + orderId)
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error("Akses kredensial gagal.");
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    document.getElementById('kred-email').value = data.email_username;
-                    document.getElementById('kred-password').value = data.password;
-                    document.getElementById('kred-catatan').value = data.catatan ? data.catatan : '-';
-                    $('#kredensialModal').modal('show');
-                })
-                .catch(error => {
-                    Swal.fire({ title: "Akses Ditolak", text: "Gagal memuat kredensial akun.", icon: "error" });
+        function viewCredentials(orderId, triggerBtn) {
+            const runFn = window.LpGuard ? window.LpGuard.runLocked : function (_, __, fn) { return fn(); };
+            runFn('kred_' + orderId, { button: triggerBtn || null, loadingText: 'Memuat...' }, async function () {
+                const response = await fetch("{{ url('premium/kredensial') }}/" + orderId, {
+                    headers: { 'Accept': 'application/json' }
                 });
+                const data = await response.json().catch(() => ({}));
+                if (data && data.awaiting_stock) {
+                    Swal.fire({
+                        title: "Stok Sedang Disiapkan",
+                        text: data.error || "Pembayaran Anda sudah diterima. Tim kami sedang menyiapkan stok pengganti.",
+                        icon: "info",
+                        showCancelButton: true,
+                        confirmButtonText: "Lihat Tiket Laporan",
+                        cancelButtonText: "Tutup",
+                        confirmButtonColor: "#5417D7"
+                    }).then(function (r) {
+                        if (r.isConfirmed && data.laporan_url) window.location.href = data.laporan_url;
+                    });
+                    return;
+                }
+                if (!response.ok) {
+                    Swal.fire({ title: "Akses Ditolak", text: data.error || "Gagal memuat kredensial akun.", icon: "error" });
+                    return;
+                }
+                document.getElementById('kred-email').value = data.email_username;
+                document.getElementById('kred-password').value = data.password;
+                document.getElementById('kred-catatan').value = data.catatan ? data.catatan : '-';
+                $('#kredensialModal').modal('show');
+            });
         }
 
         function copyText(id) {
@@ -333,6 +349,82 @@
             });
             Toast.fire({ icon: "success", title: "Berhasil disalin!" });
         }
+
+        // Smart Live Polling untuk pesanan Pending / Menunggu Stok di halaman Riwayat (tanpa refresh)
+        document.addEventListener('DOMContentLoaded', function () {
+            if (!window.LpLive) return;
+
+            function getWatchableOrderIds() {
+                const ids = [];
+                document.querySelectorAll('[data-live-order]').forEach(function (row) {
+                    const st = row.dataset.liveStatus;
+                    if (st === 'pending' || st === 'awaiting_stock') {
+                        ids.push(row.dataset.liveOrder);
+                    }
+                });
+                return ids;
+            }
+
+            if (getWatchableOrderIds().length === 0) return;
+
+            window.LpLive.poll({
+                id: 'customer_riwayat_live',
+                url: function () {
+                    const ids = getWatchableOrderIds();
+                    if (!ids.length) return null;
+                    return @json(route('live.riwayat')) + '?order_ids=' + encodeURIComponent(ids.join(','));
+                },
+                intervalMs: 4500,
+                maxIntervalMs: 12000,
+                pauseWhenModalOpen: true,
+                pauseWhenTyping: false,
+                onData: function (data) {
+                    if (!data || !data.orders) return false;
+                    let anyChanged = false;
+                    Object.keys(data.orders).forEach(function (oid) {
+                        const info = data.orders[oid];
+                        const row = document.querySelector('[data-live-order="' + oid + '"]');
+                        if (!row) return;
+                        const nextState = info.status === 'success' && info.awaiting_stock ? 'awaiting_stock' : info.status;
+                        if (row.dataset.liveStatus === nextState) return;
+
+                        row.dataset.liveStatus = nextState;
+                        anyChanged = true;
+                        row.classList.add('lp-flash-updated');
+
+                        const statusCell = row.querySelector('[data-live-status-cell]');
+                        const actionCell = row.querySelector('[data-live-action-cell]');
+
+                        if (nextState === 'success') {
+                            if (statusCell) statusCell.innerHTML = '<span class="mono-badge mono-badge-success">Success</span>';
+                            if (actionCell) {
+                                const mainBtn = info.is_digital && info.download_url
+                                    ? '<a href="' + info.download_url + '" class="btn btn-sm btn-dark font-weight-bold" style="border-radius:6px;font-size:0.75rem;padding:6px 12px;white-space:nowrap;display:inline-flex;align-items:center;"><i class="bi bi-download mr-1"></i> Download</a>'
+                                    : '<button class="btn btn-sm btn-dark font-weight-bold" onclick="viewCredentials(\'' + oid + '\', this)" style="border-radius:6px;font-size:0.75rem;padding:6px 12px;white-space:nowrap;display:inline-flex;align-items:center;"><i class="bi bi-key-fill mr-1"></i> Lihat Akun</button>';
+                                const invBtn = info.invoice_url
+                                    ? '<a href="' + info.invoice_url + '" class="btn btn-sm btn-outline-secondary font-weight-bold" target="_blank" style="border-radius:6px;font-size:0.75rem;padding:6px 10px;white-space:nowrap;display:inline-flex;align-items:center;"><i class="bi bi-file-earmark-pdf mr-1"></i> Invoice</a>'
+                                    : '';
+                                actionCell.innerHTML = '<div class="table-action-group">' + mainBtn + invBtn + '</div>';
+                            }
+                            window.LpLive.toast('Pesanan #' + oid.slice(-6) + ' sudah lunas & siap diakses!', 'success');
+                        } else if (nextState === 'awaiting_stock') {
+                            if (statusCell) statusCell.innerHTML = '<span class="mono-badge mono-badge-pending">Menunggu Stok</span>';
+                            if (actionCell) {
+                                actionCell.innerHTML = '<a href="' + (info.laporan_url || '#') + '" class="btn btn-sm btn-outline-secondary font-weight-bold" style="border-radius:6px;font-size:0.75rem;padding:6px 12px;">Pantau Tiket</a>';
+                            }
+                            window.LpLive.toast('Pembayaran diterima! Stok sedang disiapkan Seller/Admin.', 'warning');
+                        } else if (['expired', 'cancelled', 'failed'].includes(nextState)) {
+                            if (statusCell) statusCell.innerHTML = '<span class="mono-badge mono-badge-expired">Transaksi Dibatalkan</span>';
+                            if (actionCell) actionCell.innerHTML = '<span class="text-muted">-</span>';
+                        }
+                    });
+                    return anyChanged;
+                },
+                shouldStop: function () {
+                    return getWatchableOrderIds().length === 0;
+                }
+            });
+        });
     </script>
 
 @endsection

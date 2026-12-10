@@ -32,8 +32,8 @@ class PakasirController extends Controller
         }
 
         try {
-            // Validasi keberadaan Pembelian terlebih dahulu sebelum menulis log DB (mencegah DB flooding)
-            $pembelian = Pembelian::where('order_id', $orderId)->first();
+            // Validasi keberadaan Pembelian terlebih dahulu sebelum menulis log DB (mendukung order_id lama dari ganti metode)
+            $pembelian = Pembelian::findByOrderIdOrAttempt($orderId);
 
             if (!$pembelian) {
                 Log::warning('Pakasir webhook suspicious: order_id not found', ['order_id' => $orderId]);
@@ -76,6 +76,7 @@ class PakasirController extends Controller
                     'payment_gateway' => 'pakasir',
                     'gross_amount' => $verificationResult['gross_amount'] ?? $pembelian->harga_saat_beli,
                     'transaction_id' => $verificationResult['transaction_id'] ?? null,
+                    'matched_order_id' => $orderId,
                 ]);
             } elseif (in_array($verificationResult['status'], [PembelianStatus::EXPIRED, PembelianStatus::FAILED], true)) {
                 $this->paymentProcessor->markAsFailed($pembelian, $verificationResult['status']->value ?? 'failed', 'pakasir');
@@ -88,7 +89,7 @@ class PakasirController extends Controller
                 'error' => $e->getMessage(),
             ]);
 
-            return response()->json(['message' => 'error processed'], 200);
+            return response()->json(['message' => 'temporary error'], 500);
         }
     }
 }

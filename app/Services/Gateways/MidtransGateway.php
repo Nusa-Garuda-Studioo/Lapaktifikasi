@@ -82,7 +82,7 @@ class MidtransGateway implements PaymentGatewayInterface
                     'Silakan buat pesanan baru dari halaman produk.'
                 );
             }
-            $remainingMinutes = max(5, min(60, $diffMinutes));
+            $remainingMinutes = max(1, min(60, $diffMinutes));
         }
 
         $params = [

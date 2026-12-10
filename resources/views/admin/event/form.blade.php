@@ -135,6 +135,27 @@
         </div>
 
         <div class="p-3 rounded-lg border mb-4" style="background: #F8FAFC;">
+            <div class="font-weight-bold text-dark small mb-2">Pengaturan Perlindungan War Traffic Tinggi (4.000+ User)</div>
+            <div class="row mb-3">
+                <div class="col-12 col-md-4 form-group mb-2 mb-md-0">
+                    <label for="war_window_before_minutes" class="small text-muted mb-1">War Mode Otomatis Sebelum Mulai (menit)</label>
+                    <input type="number" id="war_window_before_minutes" name="war_window_before_minutes" min="0" max="120" class="form-control" value="{{ $val('war_window_before_minutes', 10) }}" style="min-height: 44px; border-radius: 10px;">
+                </div>
+                <div class="col-12 col-md-4 form-group mb-2 mb-md-0">
+                    <label for="war_window_after_minutes" class="small text-muted mb-1">War Mode Otomatis Setelah Mulai (menit)</label>
+                    <input type="number" id="war_window_after_minutes" name="war_window_after_minutes" min="0" max="240" class="form-control" value="{{ $val('war_window_after_minutes', 20) }}" style="min-height: 44px; border-radius: 10px;">
+                </div>
+                <div class="col-12 col-md-4 form-group mb-0">
+                    <label for="war_payment_ttl_minutes" class="small text-muted mb-1">Batas Bayar Item War Berbayar (menit)</label>
+                    <input type="number" id="war_payment_ttl_minutes" name="war_payment_ttl_minutes" min="1" max="60" class="form-control" value="{{ $val('war_payment_ttl_minutes', 5) }}" style="min-height: 44px; border-radius: 10px;">
+                </div>
+            </div>
+            <div class="custom-control custom-checkbox mb-2">
+                <input type="checkbox" class="custom-control-input" id="war_mode_enabled" name="war_mode_enabled" value="1" {{ $val('war_mode_enabled', false) ? 'checked' : '' }}>
+                <label class="custom-control-label font-weight-bold text-dark" for="war_mode_enabled">
+                    Aktifkan War Mode secara manual sekarang (pause polling non-esensial &amp; aktifkan micro-cache)
+                </label>
+            </div>
             <div class="custom-control custom-checkbox mb-2">
                 <input type="checkbox" class="custom-control-input" id="allow_voucher_stacking" name="allow_voucher_stacking" value="1" {{ $val('allow_voucher_stacking', false) ? 'checked' : '' }}>
                 <label class="custom-control-label font-weight-bold text-dark" for="allow_voucher_stacking">

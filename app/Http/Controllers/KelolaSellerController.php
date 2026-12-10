@@ -129,13 +129,25 @@ class KelolaSellerController extends Controller
         return redirect('/kelola_seller');
     }
 
-    public function toggleStatus($id_toko)
+    public function toggleStatus(Request $request, $id_toko)
     {
-        $toko = Toko::findOrFail($id_toko);
-        $newStatus = $toko->status == 'aktif' ? 'nonaktif' : 'aktif';
-        $toko->update(['status' => $newStatus]);
+        $idempotency = app(\App\Services\IdempotencyService::class);
+        $idemKey = $idempotency->extractKey($request);
+        if ($idemKey && !$idempotency->acquireActionGuard('toggle_seller_status', $id_toko . ':' . $idemKey, 15)) {
+            return redirect('/kelola_seller');
+        }
 
-        Session::flash('success', 'Status Toko berhasil diubah menjadi ' . $newStatus . '.');
+        $res = \Illuminate\Support\Facades\DB::transaction(function () use ($id_toko) {
+            $toko = Toko::where('id_toko', $id_toko)->lockForUpdate()->firstOrFail();
+            if ($toko->is_banned && $toko->status !== 'aktif') {
+                return ['ok' => false, 'message' => 'Toko yang sedang di-ban tidak dapat diaktifkan. Lakukan Unban terlebih dahulu.'];
+            }
+            $newStatus = $toko->status == 'aktif' ? 'nonaktif' : 'aktif';
+            $toko->update(['status' => $newStatus]);
+            return ['ok' => true, 'message' => 'Status Toko berhasil diubah menjadi ' . $newStatus . '.'];
+        });
+
+        Session::flash($res['ok'] ? 'success' : 'error', $res['message']);
         return redirect('/kelola_seller');
     }
 
@@ -196,17 +208,19 @@ class KelolaSellerController extends Controller
             'banned_reason' => 'required|string|max:500',
         ]);
 
-        $toko = Toko::findOrFail($id_toko);
-        $toko->update([
-            'is_banned' => true,
-            'banned_reason' => $request->banned_reason,
-            'status' => 'nonaktif',
-        ]);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($id_toko, $request) {
+            $toko = Toko::with('user')->where('id_toko', $id_toko)->lockForUpdate()->firstOrFail();
+            $toko->update([
+                'is_banned' => true,
+                'banned_reason' => $request->banned_reason,
+                'status' => 'nonaktif',
+            ]);
 
-        $toko->user?->update([
-            'is_banned' => true,
-            'banned_reason' => $request->banned_reason,
-        ]);
+            $toko->user?->update([
+                'is_banned' => true,
+                'banned_reason' => $request->banned_reason,
+            ]);
+        });
 
         Session::flash('success', 'Toko dan Seller berhasil dibanned.');
         return redirect('/kelola_seller');
@@ -214,17 +228,19 @@ class KelolaSellerController extends Controller
 
     public function unbanSeller($id_toko)
     {
-        $toko = Toko::findOrFail($id_toko);
-        $toko->update([
-            'is_banned' => false,
-            'banned_reason' => null,
-            'status' => 'aktif',
-        ]);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($id_toko) {
+            $toko = Toko::with('user')->where('id_toko', $id_toko)->lockForUpdate()->firstOrFail();
+            $toko->update([
+                'is_banned' => false,
+                'banned_reason' => null,
+                'status' => 'aktif',
+            ]);
 
-        $toko->user?->update([
-            'is_banned' => false,
-            'banned_reason' => null,
-        ]);
+            $toko->user?->update([
+                'is_banned' => false,
+                'banned_reason' => null,
+            ]);
+        });
 
         Session::flash('success', 'Toko dan Seller berhasil di-unban.');
         return redirect('/kelola_seller');

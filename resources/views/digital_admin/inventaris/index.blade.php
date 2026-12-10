@@ -346,7 +346,7 @@
                     <input type="hidden" name="durasi_hari" value="0">
                     <div class="form-group">
                         <label class="font-weight-bold small">File Digital (Opsional)</label>
-                        <input type="file" class="form-control-file" name="file_digital" accept=".zip,.rar,.txt,.pdf,.png,.jpg,.jpeg,.webp">
+                        <input type="file" class="form-control-file" name="file_digital" accept=".zip,.rar,.7z,.tar,.gz,.pdf,.epub,.mobi,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.mp3,.mp4,.wav" data-max-size-mb="{{ $limit_mb ?? 250 }}">
                         <small class="form-text text-muted">Upload file baru jika ingin mengganti file lama. Maksimal {{ $limit_mb ?? 250 }}MB.</small>
                         @if($item->file_path)
                             <small class="form-text" style="color: #0369a1;">File saat ini: {{ $item->file_path }}</small>
@@ -456,7 +456,7 @@
                     <input type="hidden" name="durasi_hari" value="0">
                     <div class="form-group">
                         <label class="font-weight-bold small">File Digital (ZIP, PDF, Image, Txt)</label>
-                        <input type="file" class="form-control-file" name="file_digital" accept=".zip,.rar,.txt,.pdf,.png,.jpg,.jpeg,.webp" required>
+                        <input type="file" class="form-control-file" name="file_digital" accept=".zip,.rar,.7z,.tar,.gz,.pdf,.epub,.mobi,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.mp3,.mp4,.wav" data-max-size-mb="{{ $limit_mb ?? 250 }}" required>
                         <small class="form-text text-muted">File ini yang akan diunduh oleh pembeli. Maksimal {{ $limit_mb ?? 250 }}MB.</small>
                     </div>
                     <div class="form-group">

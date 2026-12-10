@@ -25,6 +25,7 @@
                         <a href="{{ url('/seller/dashboard') }}">
                             <i class="bi bi-speedometer2 text-base" aria-hidden="true"></i>
                             <span>Dashboard Seller</span>
+                            <span class="lp-live-badge lp-live-badge--danger is-empty" data-live-badge="seller_laporan" data-toast-on-increase="Ada tiket kendala baru di toko Anda!" title="Tiket laporan aktif">0</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item {{ Request::path() == 'seller/mutasi' ? 'active' : '' }}">
@@ -56,6 +57,7 @@
                         <a href="{{ route('premium.histori.index') }}">
                             <i class="bi bi-journal-text text-base" aria-hidden="true"></i>
                             <span>Histori Penjualan</span>
+                            <span class="lp-live-badge lp-live-badge--warning is-empty" data-live-badge="seller_awaiting_stock" data-toast-on-increase="Ada pesanan lunas menunggu pemenuhan stok!" title="Pesanan menunggu stok">0</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item @if(Request::segment(1) == 'menu_produk_digital') active @endif">

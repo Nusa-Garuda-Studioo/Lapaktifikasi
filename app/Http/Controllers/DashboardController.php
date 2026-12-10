@@ -27,10 +27,25 @@ class DashboardController extends Controller
         }
 
         $hari_ini = date('Y-m-d');
-        $total_order_hari_ini = $this->getTotalOrderHariIni($hari_ini);
-        $total_penjualan_hari_ini = $this->getTotalPenjualanHariIni($hari_ini);
-        $total_barang_terjual_hari_ini = $this->getTotalBarangTerjualHariIni($hari_ini);
-        $nama_order_hari_ini = $this->getNamaOrderHariIni($hari_ini);
+        $adminMetrics = app(\App\Services\AppCacheService::class)->remember(
+            \App\Services\AppCacheService::DOMAIN_DASHBOARD,
+            "admin_today:{$hari_ini}",
+            15,
+            function () use ($hari_ini) {
+                return [
+                    'total_order_hari_ini' => $this->getTotalOrderHariIni($hari_ini),
+                    'total_penjualan_hari_ini' => $this->getTotalPenjualanHariIni($hari_ini),
+                    'total_barang_terjual_hari_ini' => $this->getTotalBarangTerjualHariIni($hari_ini),
+                    'nama_order_hari_ini' => $this->getNamaOrderHariIni($hari_ini),
+                ];
+            },
+            false
+        );
+
+        $total_order_hari_ini = $adminMetrics['total_order_hari_ini'];
+        $total_penjualan_hari_ini = $adminMetrics['total_penjualan_hari_ini'];
+        $total_barang_terjual_hari_ini = $adminMetrics['total_barang_terjual_hari_ini'];
+        $nama_order_hari_ini = $adminMetrics['nama_order_hari_ini'];
 
         return view('dashboard.index', compact(
             'total_order_hari_ini',
@@ -169,58 +184,68 @@ class DashboardController extends Controller
         $startDateStr = $startDate->toDateString();
         $endDateStr = $endDate->toDateString();
 
-        // 1. Jumlah order sukses dalam rentang tanggal (khusus toko ini)
-        $legacy_order = BeliProdukModel::where('id_toko', $toko_id)
-            ->where('status', 'success')
-            ->whereBetween('tanggal_transaksi', [$startDateStr, $endDateStr])
-            ->count();
+        // Cache agregasi statistik toko selama 15 detik (auto-invalidasi saat order/bayar baru masuk);
+        // Saldo & mutasi tetap real-time DB.
+        $sellerStats = app(\App\Services\AppCacheService::class)->remember(
+            \App\Services\AppCacheService::DOMAIN_DASHBOARD,
+            "seller_stats:{$toko_id}:{$range}:{$startDateStr}:{$endDateStr}",
+            15,
+            function () use ($toko_id, $startDate, $endDate, $startDateStr, $endDateStr) {
+                $legacy_order = BeliProdukModel::where('id_toko', $toko_id)
+                    ->where('status', 'success')
+                    ->whereBetween('tanggal_transaksi', [$startDateStr, $endDateStr])
+                    ->count();
 
-        $premium_order = Pembelian::where('status', PembelianStatus::SUCCESS)
-            ->whereHas('varianLayanan.tipeLayanan.produk', function ($query) use ($toko_id) {
-                $query->where('id_toko', $toko_id);
-            })
-            ->whereHas('pembayaran', function ($query) use ($startDate, $endDate) {
-                $query->whereBetween('tanggal_bayar', [$startDate, $endDate]);
-            })
-            ->count();
+                $premium_order = Pembelian::where('status', PembelianStatus::SUCCESS)
+                    ->whereHas('varianLayanan.tipeLayanan.produk', function ($query) use ($toko_id) {
+                        $query->where('id_toko', $toko_id);
+                    })
+                    ->whereHas('pembayaran', function ($query) use ($startDate, $endDate) {
+                        $query->whereBetween('tanggal_bayar', [$startDate, $endDate]);
+                    })
+                    ->count();
 
-        $total_order = $legacy_order + $premium_order;
+                $legacy_omzet = PembayaranModel::whereIn('order_id',
+                    BeliProdukModel::where('id_toko', $toko_id)
+                        ->where('status', 'success')
+                        ->whereBetween('tanggal_transaksi', [$startDateStr, $endDateStr])
+                        ->select('order_id')
+                )->sum('total');
 
-        // 2. Total omzet dalam rentang tanggal (khusus toko ini)
-        $legacy_omzet = PembayaranModel::whereIn('order_id',
-            BeliProdukModel::where('id_toko', $toko_id)
-                ->where('status', 'success')
-                ->whereBetween('tanggal_transaksi', [$startDateStr, $endDateStr])
-                ->select('order_id')
-        )->sum('total');
+                $premium_omzet = Pembayaran::whereHas('pembelian.varianLayanan.tipeLayanan.produk', function ($query) use ($toko_id) {
+                        $query->where('id_toko', $toko_id);
+                    })
+                    ->whereHas('pembelian', function ($query) {
+                        $query->where('status', PembelianStatus::SUCCESS);
+                    })
+                    ->whereBetween('tanggal_bayar', [$startDate, $endDate])
+                    ->sum('jumlah_dibayar');
 
-        $premium_omzet = Pembayaran::whereHas('pembelian.varianLayanan.tipeLayanan.produk', function ($query) use ($toko_id) {
-                $query->where('id_toko', $toko_id);
-            })
-            ->whereHas('pembelian', function ($query) {
-                $query->where('status', PembelianStatus::SUCCESS);
-            })
-            ->whereBetween('tanggal_bayar', [$startDate, $endDate])
-            ->sum('jumlah_dibayar');
+                $legacy_terjual = ProdukTerjualModel::whereHas('produk', function ($query) use ($toko_id) {
+                    $query->where('id_toko', $toko_id);
+                })->sum('jumlah_terjual');
 
-        $total_omzet_raw = (float) $legacy_omzet + (float) $premium_omzet;
-        $total_penjualan = $total_omzet_raw;
+                $premium_terjual = Pembelian::where('status', PembelianStatus::SUCCESS)
+                    ->whereHas('varianLayanan.tipeLayanan.produk', function ($query) use ($toko_id) {
+                        $query->where('id_toko', $toko_id);
+                    })
+                    ->count();
 
-        // 3. Saldo berjalan toko ini saat ini
+                return [
+                    'total_order' => $legacy_order + $premium_order,
+                    'total_penjualan' => (float) $legacy_omzet + (float) $premium_omzet,
+                    'total_produk_terjual' => $legacy_terjual + $premium_terjual,
+                ];
+            },
+            false
+        );
+
+        $total_order = $sellerStats['total_order'];
+        $total_penjualan = $sellerStats['total_penjualan'];
+        $total_produk_terjual = $sellerStats['total_produk_terjual'];
+
+        // 3. Saldo berjalan toko ini saat ini (selalu real-time DB)
         $saldo_toko = $toko->saldo;
-
-        // 4. Total produk terjual (akumulasi premium + digital, khusus toko ini)
-        $legacy_terjual = ProdukTerjualModel::whereHas('produk', function($query) use ($toko_id) {
-            $query->where('id_toko', $toko_id);
-        })->sum('jumlah_terjual');
-
-        $premium_terjual = Pembelian::where('status', PembelianStatus::SUCCESS)
-            ->whereHas('varianLayanan.tipeLayanan.produk', function ($query) use ($toko_id) {
-                $query->where('id_toko', $toko_id);
-            })
-            ->count();
-
-        $total_produk_terjual = $legacy_terjual + $premium_terjual;
 
         // 5. Riwayat mutasi saldo toko ini (filter berdasarkan range created_at)
         $riwayat_mutasi = MutasiSaldo::where('id_toko', $toko_id)

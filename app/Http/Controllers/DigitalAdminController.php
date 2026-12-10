@@ -262,28 +262,37 @@ class DigitalAdminController extends Controller
         }
 
         $data = $request->only('id_tipe', 'nama_varian', 'harga', 'deskripsi', 'status');
+        $oldFilePath = $varian->file_path;
+        $newFileName = null;
 
         if ($request->hasFile('file_digital')) {
-            // Delete old file from both private storage and legacy public directory
-            if ($varian->file_path) {
-                $oldPrivate = storage_path('app/private/file_digital/' . $varian->file_path);
-                $oldPublic = public_path('assets/file_digital/' . $varian->file_path);
-                if (file_exists($oldPrivate)) @unlink($oldPrivate);
-                if (file_exists($oldPublic)) @unlink($oldPublic);
-            }
-
             $file = $request->file('file_digital');
             $extension = strtolower($file->getClientOriginalExtension());
-            $fileName = time() . '_' . \Illuminate\Support\Str::random(32) . '.' . $extension;
+            $newFileName = time() . '_' . \Illuminate\Support\Str::random(32) . '.' . $extension;
             $targetDir = storage_path('app/private/file_digital');
             if (!file_exists($targetDir)) {
                 @mkdir($targetDir, 0755, true);
             }
-            $file->move($targetDir, $fileName);
-            $data['file_path'] = $fileName;
+            $file->move($targetDir, $newFileName);
+            $data['file_path'] = $newFileName;
         }
 
-        $varian->update($data);
+        try {
+            $varian->update($data);
+        } catch (\Throwable $e) {
+            if ($newFileName && file_exists(storage_path('app/private/file_digital/' . $newFileName))) {
+                @unlink(storage_path('app/private/file_digital/' . $newFileName));
+            }
+            throw $e;
+        }
+
+        // Hapus file lama hanya setelah file baru dan DB sukses diperbarui (hindari 404/hilang file)
+        if ($newFileName && $oldFilePath) {
+            $oldPrivate = storage_path('app/private/file_digital/' . $oldFilePath);
+            $oldPublic = public_path('assets/file_digital/' . $oldFilePath);
+            if (file_exists($oldPrivate)) @unlink($oldPrivate);
+            if (file_exists($oldPublic)) @unlink($oldPublic);
+        }
 
         Session::flash('success', 'Berhasil memperbarui varian layanan digital.');
         return redirect()->route('digital.inventaris.index', ['tab' => 'varian']);

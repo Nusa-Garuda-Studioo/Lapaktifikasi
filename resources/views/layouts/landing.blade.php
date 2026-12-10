@@ -71,6 +71,7 @@
 
     <!-- Landing Interactive JavaScript (Deferred) -->
     <script src="{{ asset('js/landing.js') }}?v={{ file_exists(public_path('js/landing.js')) ? filemtime(public_path('js/landing.js')) : 1 }}" defer></script>
+    <script src="{{ asset('js/lp-guard.js') }}?v={{ file_exists(public_path('js/lp-guard.js')) ? filemtime(public_path('js/lp-guard.js')) : 1 }}" defer></script>
 
     <!-- Page Specific Scripts -->
     @stack('scripts')

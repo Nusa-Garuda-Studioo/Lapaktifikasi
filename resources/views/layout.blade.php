@@ -3,7 +3,7 @@
 <head>
     @include('partials.layout.head')
 </head>
-<body class="dashpro-body">
+<body class="dashpro-body" @auth data-live-badges-url="{{ route('live.badges') }}" @endauth>
     <a href="#main-content" class="skip-link">Lewati ke konten utama</a>
 
     <!-- Mobile Slide-in Navigation Drawer -->

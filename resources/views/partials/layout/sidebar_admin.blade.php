@@ -72,7 +72,8 @@
                     <li class="sidebar-menu-item @if(Request::segment(2) == 'histori') active @endif">
                         <a href="{{ route('premium.histori.index') }}">
                             <i class="bi bi-journal-text text-lg"></i>
-                            Histori Premium
+                            <span>Histori Premium</span>
+                            <span class="lp-live-badge lp-live-badge--warning is-empty" data-live-badge="admin_awaiting_stock" data-toast-on-increase="Ada pesanan lunas menunggu pemenuhan stok!" title="Pesanan menunggu pemenuhan stok">0</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item @if(Request::segment(1) == 'digital' && Request::segment(2) == 'inventaris') active @endif">
@@ -91,7 +92,8 @@
                     <li class="sidebar-menu-item @if(Request::segment(2) == 'laporan-admin') active @endif">
                         <a href="{{ route('admin.laporan') }}">
                             <i class="bi bi-exclamation-triangle text-lg"></i>
-                            Laporan Customer
+                            <span>Laporan Customer</span>
+                            <span class="lp-live-badge lp-live-badge--danger is-empty" data-live-badge="admin_laporan" data-toast-on-increase="Ada tiket laporan customer baru!" title="Tiket laporan aktif">0</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item @if(Request::path() == 'kelola_customer') active @endif">
@@ -127,7 +129,8 @@
                     <li class="sidebar-menu-item @if(Request::segment(1) == 'admin' && Request::segment(2) == 'event') active @endif">
                         <a href="{{ route('admin.event.index') }}">
                             <i class="bi bi-lightning-charge text-lg"></i>
-                            Event &amp; Promo
+                            <span>Event &amp; Promo</span>
+                            <span class="lp-live-badge is-empty" data-live-badge="admin_event_pending" title="Pengajuan event seller menunggu moderasi">0</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item @if(Request::path() == 'mitra_industri' || Request::segment(1) == 'mitra_industri') active @endif">

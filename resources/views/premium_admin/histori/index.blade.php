@@ -106,6 +106,11 @@
                             <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Cek Status
                         </button>
                         @endif
+                        @if($item->isAwaitingStockFulfillment())
+                        <button type="button" class="btn font-weight-bold text-white" style="border-radius: 10px; background: #15803D;" onclick="fulfillOutOfStockManual('{{ $item->order_id }}', this)">
+                            <i class="bi bi-box-seam-fill" aria-hidden="true"></i> Penuhi Stok
+                        </button>
+                        @endif
                     </div>
                 </div>
             @empty
@@ -130,6 +135,11 @@
                         <span class="mobile-data-card-value">
                             @if($item->stokAkun)
                                 <code>{{ $item->stokAkun->email_username }}</code>
+                            @elseif($item->isAwaitingStockFulfillment())
+                                <span class="dash-badge dash-badge-warning">Menunggu Stok</span>
+                                <button type="button" class="btn btn-sm font-weight-bold text-white ml-1" style="background: #15803D; border-radius: 8px;" onclick="fulfillOutOfStockManual('{{ $item->order_id }}', this)">
+                                    Penuhi Stok
+                                </button>
                             @else
                                 <span class="dash-badge dash-badge-info">Produk Digital</span>
                             @endif
@@ -222,6 +232,11 @@
                                 <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
                             </button>
                             @endif
+                            @if($item->isAwaitingStockFulfillment())
+                            <button type="button" class="btn btn-sm font-weight-bold text-white ml-1" style="background: #15803D;" title="Penuhi Stok Otomatis & Cairkan Saldo" onclick="fulfillOutOfStockManual('{{ $item->order_id }}', this)">
+                                <i class="bi bi-box-seam-fill" aria-hidden="true"></i> Penuhi Stok
+                            </button>
+                            @endif
                         </td>
                     </tr>
                     @empty
@@ -243,6 +258,11 @@
                         <td>
                             @if($item->stokAkun)
                                 <code>{{ $item->stokAkun->email_username }}</code>
+                            @elseif($item->isAwaitingStockFulfillment())
+                                <span class="dash-badge dash-badge-warning">Menunggu Stok</span>
+                                <button type="button" class="btn btn-sm font-weight-bold text-white ml-1" style="background: #15803D; border-radius: 8px;" onclick="fulfillOutOfStockManual('{{ $item->order_id }}', this)">
+                                    Penuhi Stok
+                                </button>
                             @else
                                 <span class="dash-badge dash-badge-info">Produk Digital</span>
                             @endif
@@ -575,7 +595,12 @@
                             text: `${res.body.message} Status terkini: ${String(res.body.status).toUpperCase()}`,
                             icon: 'success',
                             confirmButtonColor: '#5417d7'
-                        }).then(() => { window.location.reload(); });
+                        });
+                        const badge = document.getElementById('modal-status-badge');
+                        if (badge && res.body.status) {
+                            badge.innerText = String(res.body.status).toUpperCase();
+                        }
+                        if (window.LpLive) window.LpLive.toast('Status order #' + orderId.slice(-6) + ' diperbarui ke ' + String(res.body.status).toUpperCase(), 'success');
                     } else {
                         Swal.fire({
                             title: 'Gagal Verifikasi',
@@ -627,12 +652,15 @@
                 .then(response => response.json().then(data => ({ status: response.status, body: data })))
                 .then(res => {
                     if (res.status === 200 && res.body.success) {
+                        const retryEl = document.getElementById('modal-wa-retry-count');
+                        if (retryEl && res.body.wa_retry_count !== undefined) retryEl.innerText = res.body.wa_retry_count;
                         Swal.fire({
                             title: 'Berhasil',
                             text: res.body.message,
                             icon: 'success',
                             confirmButtonColor: '#5417d7'
-                        }).then(() => { window.location.reload(); });
+                        });
+                        if (window.LpLive) window.LpLive.toast('Notifikasi WA berhasil dikirim ulang.', 'success');
                     } else {
                         Swal.fire({
                             title: 'Gagal',
@@ -653,5 +681,72 @@
             }
         });
     }
+
+    function fulfillOutOfStockManual(orderId, triggerBtn) {
+        Swal.fire({
+            title: 'Penuhi Stok Otomatis?',
+            text: `Sistem akan mengambil 1 stok tersedia untuk order ${orderId}, mengirim kredensial ke pembeli, dan mencairkan saldo toko.`,
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#15803D',
+            cancelButtonColor: '#4b5563',
+            confirmButtonText: 'Ya, Penuhi Stok',
+            cancelButtonText: 'Batal'
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            const runFn = window.LpGuard ? window.LpGuard.runLocked : function (_, __, fn) { return fn(); };
+            runFn('fulfill_' + orderId, { button: triggerBtn || null, loadingText: 'Memproses...' }, async function (helpers) {
+                const res = await fetch(`/premium/order/${encodeURIComponent(orderId)}/fulfill-stock`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.success) {
+                    if (triggerBtn) {
+                        helpers.keepLocked();
+                        triggerBtn.classList.remove('btn-success');
+                        triggerBtn.style.background = '#DCFCE7';
+                        triggerBtn.style.color = '#15803D';
+                        triggerBtn.innerHTML = '<i class="bi bi-check-circle-fill"></i> Terpenuhi';
+                    }
+                    Swal.fire({ title: 'Berhasil', text: data.message, icon: 'success', confirmButtonColor: '#15803D' });
+                    if (window.LpLive) window.LpLive.toast('Stok terpenuhi & saldo toko dicairkan.', 'success');
+                } else {
+                    Swal.fire({ title: 'Belum Dapat Dipenuhi', text: data.message || 'Gagal memenuhi stok.', icon: 'warning', confirmButtonColor: '#5417d7' });
+                }
+            });
+        });
+    }
+
+    // Smart Live Polling Histori Penjualan (deteksi order baru masuk tanpa refresh paksa)
+    document.addEventListener('DOMContentLoaded', function () {
+        if (!window.LpLive) return;
+        let lastTotal = {{ $orders->count() }};
+        let lastHistHash = null;
+        window.LpLive.poll({
+            id: 'histori_penjualan_live',
+            url: @json(route('live.histori')),
+            intervalMs: 12000,
+            maxIntervalMs: 30000,
+            pauseWhenModalOpen: true,
+            pauseWhenTyping: true,
+            onData: function (data) {
+                if (!data) return false;
+                if (lastHistHash === data.hash) return false;
+                const isFirst = lastHistHash === null;
+                lastHistHash = data.hash;
+                if (!isFirst && typeof data.total_count === 'number' && data.total_count > lastTotal) {
+                    const diff = data.total_count - lastTotal;
+                    window.LpLive.toast(diff + ' transaksi baru tercatat di Histori Penjualan.', 'info');
+                }
+                if (typeof data.total_count === 'number') lastTotal = data.total_count;
+                return !isFirst;
+            }
+        });
+    });
 </script>
 @endsection

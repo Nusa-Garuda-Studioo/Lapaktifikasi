@@ -37,6 +37,10 @@ class EventPromo extends Model
         'mulai_pada',
         'selesai_pada',
         'is_active',
+        'war_mode_enabled',
+        'war_window_before_minutes',
+        'war_window_after_minutes',
+        'war_payment_ttl_minutes',
         'priority',
         'allow_voucher_stacking',
         'default_max_per_customer',
@@ -52,6 +56,10 @@ class EventPromo extends Model
             'selesai_pada' => 'datetime',
             'auto_broadcast_sent_at' => 'datetime',
             'is_active' => 'boolean',
+            'war_mode_enabled' => 'boolean',
+            'war_window_before_minutes' => 'integer',
+            'war_window_after_minutes' => 'integer',
+            'war_payment_ttl_minutes' => 'integer',
             'allow_voucher_stacking' => 'boolean',
             'priority' => 'integer',
             'default_max_per_customer' => 'integer',
@@ -74,6 +82,44 @@ class EventPromo extends Model
         Cache::forget('event_promo_featured_banner');
         Cache::forget('event_promo_active_variant_map');
         Cache::forget('api_events_public_list');
+        Cache::forget('war_mode_active_flag');
+        Cache::forget('war_prestart_locked_variants');
+    }
+
+    /**
+     * Cek apakah event ini sedang berada pada mode War (manual toggle atau jendela otomatis H-10m s/d H+20m).
+     */
+    public function isInWarWindow(): bool
+    {
+        if (!$this->is_active) {
+            return false;
+        }
+
+        if ((bool) ($this->attributes['war_mode_enabled'] ?? false)) {
+            return true;
+        }
+
+        if (!$this->mulai_pada) {
+            return false;
+        }
+
+        $before = max(0, (int) ($this->attributes['war_window_before_minutes'] ?? 10));
+        $after = max(0, (int) ($this->attributes['war_window_after_minutes'] ?? 20));
+        $now = now();
+
+        $windowStart = $this->mulai_pada->copy()->subMinutes($before);
+        $windowEnd = $this->mulai_pada->copy()->addMinutes($after);
+        if ($this->selesai_pada && $windowEnd->gt($this->selesai_pada)) {
+            $windowEnd = $this->selesai_pada->copy();
+        }
+
+        return $now->between($windowStart, $windowEnd);
+    }
+
+    public function effectiveWarPaymentTtl(): int
+    {
+        $ttl = (int) ($this->attributes['war_payment_ttl_minutes'] ?? 5);
+        return max(1, min(60, $ttl > 0 ? $ttl : 5));
     }
 
     public static function generateUniqueSlug(string $nama, ?int $ignoreId = null): string

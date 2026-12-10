@@ -180,23 +180,30 @@ class AuthController extends Controller
                 ->withInput($request->except('password', 'password_confirmation'));
         }
 
-        $newUser = User::create([
-            'email' => $email,
-            'password' => Hash::make($password),
-            'profile_picture' => $this->setIconProfile(),
-            'role_id' => 2,
-        ]);
+        try {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($email, $password, $request) {
+                $newUser = User::create([
+                    'email' => $email,
+                    'password' => Hash::make($password),
+                    'profile_picture' => $this->setIconProfile(),
+                    'role_id' => 2,
+                ]);
 
-        $refCode = strtoupper(trim((string) ($request->input('ref') ?? session('ref'))));
-        $referrer = null;
-        if ($refCode !== '') {
-            $referrer = CustomerModel::where('kode_referral', $refCode)->first();
+                $refCode = strtoupper(trim((string) ($request->input('ref') ?? session('ref'))));
+                $referrer = null;
+                if ($refCode !== '') {
+                    $referrer = CustomerModel::where('kode_referral', $refCode)->first();
+                }
+
+                CustomerModel::create([
+                    'user_id' => $newUser->id,
+                    'direferensikan_oleh' => $referrer?->id,
+                ]);
+            });
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            $this->setSessionFlash('success', 'Akun Anda sudah terdaftar. Silakan login terlebih dahulu.');
+            return redirect('/login')->withInput($request->only('email'));
         }
-
-        CustomerModel::create([
-            'user_id' => $newUser->id,
-            'direferensikan_oleh' => $referrer?->id,
-        ]);
 
         session()->forget('ref');
 
@@ -226,37 +233,48 @@ class AuthController extends Controller
         $userFromDatabase = User::where('email', $userFromGoogle->getEmail())->first();
 
         if (!$userFromDatabase) {
-            $newUser = User::create([
-                'email' => $userFromGoogle->getEmail(),
-                'name' => $userFromGoogle->getName(),
-                'password' => Hash::make(Str::random(24)),
-                'profile_picture' => $this->setIconProfile(),
-                'role_id' => 2,
-            ]);
+            try {
+                $newUser = \Illuminate\Support\Facades\DB::transaction(function () use ($userFromGoogle) {
+                    $created = User::create([
+                        'email' => $userFromGoogle->getEmail(),
+                        'name' => $userFromGoogle->getName(),
+                        'password' => Hash::make(Str::random(24)),
+                        'profile_picture' => $this->setIconProfile(),
+                        'role_id' => 2,
+                    ]);
 
-            $refCode = session('ref');
-            $referrer = null;
-            if (!empty($refCode)) {
-                $referrer = CustomerModel::where('kode_referral', strtoupper(trim((string) $refCode)))->first();
+                    $refCode = session('ref');
+                    $referrer = null;
+                    if (!empty($refCode)) {
+                        $referrer = CustomerModel::where('kode_referral', strtoupper(trim((string) $refCode)))->first();
+                    }
+
+                    CustomerModel::create([
+                        'user_id' => $created->id,
+                        'direferensikan_oleh' => $referrer?->id,
+                    ]);
+
+                    return $created;
+                });
+            } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+                $userFromDatabase = User::where('email', $userFromGoogle->getEmail())->firstOrFail();
+                $newUser = null;
             }
 
-            CustomerModel::create([
-                'user_id' => $newUser->id,
-                'direferensikan_oleh' => $referrer?->id,
-            ]);
+            if ($newUser) {
+                session()->forget('ref');
 
-            session()->forget('ref');
-
-            Auth::login($newUser, true);
-            session()->regenerate();
-            $this->setSessionHelper(
-                $newUser->id,
-                $newUser->profile_picture,
-                $newUser->name,
-                $newUser->email
-            );
-            $this->setSessionFlash('success', 'Berhasil mendaftar. Selamat datang di Lapaktifikasi.');
-            return redirect('profile_customer/' . $newUser->id);
+                Auth::login($newUser, true);
+                session()->regenerate();
+                $this->setSessionHelper(
+                    $newUser->id,
+                    $newUser->profile_picture,
+                    $newUser->name,
+                    $newUser->email
+                );
+                $this->setSessionFlash('success', 'Berhasil mendaftar. Selamat datang di Lapaktifikasi.');
+                return redirect('profile_customer/' . $newUser->id);
+            }
         }
 
         if ($userFromDatabase->is_banned) {

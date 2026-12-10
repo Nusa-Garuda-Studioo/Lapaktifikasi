@@ -25,6 +25,12 @@ class EventItem extends Model
         'kuota_terpakai',
         'max_per_customer',
         'status',
+        'is_war_item',
+        'war_lock_before_start',
+        'war_payment_ttl_minutes',
+        'war_sold_out_at',
+        'war_elapsed_ms',
+        'war_winner_display_name',
         'submitted_by',
         'rejection_reason',
         'urutan',
@@ -39,6 +45,11 @@ class EventItem extends Model
             'kuota_direservasi' => 'integer',
             'kuota_terpakai' => 'integer',
             'max_per_customer' => 'integer',
+            'is_war_item' => 'boolean',
+            'war_lock_before_start' => 'boolean',
+            'war_payment_ttl_minutes' => 'integer',
+            'war_sold_out_at' => 'datetime',
+            'war_elapsed_ms' => 'integer',
             'urutan' => 'integer',
         ];
     }
@@ -108,6 +119,60 @@ class EventItem extends Model
     public function submitter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'submitted_by', 'id');
+    }
+
+    public function isWarProtected(): bool
+    {
+        return (bool) ($this->attributes['is_war_item'] ?? false);
+    }
+
+    public function isFreeDrop(): bool
+    {
+        return (int) round((float) $this->harga_promo) <= 0;
+    }
+
+    public function effectivePaymentTtlMinutes(): int
+    {
+        $itemTtl = $this->attributes['war_payment_ttl_minutes'] ?? null;
+        if ($itemTtl !== null && (int) $itemTtl > 0) {
+            return max(1, min(60, (int) $itemTtl));
+        }
+
+        if ($this->isWarProtected() && $this->event) {
+            return $this->event->effectiveWarPaymentTtl();
+        }
+
+        return 15;
+    }
+
+    /**
+     * Samarkan nama pemenang untuk transparansi publik (contoh: "Rizki Pratama" -> "R***a").
+     */
+    public static function maskWinnerName(?string $rawName): string
+    {
+        $clean = trim((string) $rawName);
+        if ($clean === '') {
+            return 'P***g';
+        }
+
+        // Ambil kata pertama agar ringkas dan tetap anonim
+        $parts = preg_split('/\s+/', $clean) ?: [$clean];
+        $word = $parts[0];
+        $len = mb_strlen($word);
+
+        if ($len <= 1) {
+            return $word . '***';
+        }
+        if ($len === 2) {
+            return mb_substr($word, 0, 1) . '***';
+        }
+
+        return mb_substr($word, 0, 1) . '***' . mb_substr($word, -1);
+    }
+
+    public function warAttempts(): HasMany
+    {
+        return $this->hasMany(WarDropAttempt::class, 'id_event_item', 'id_event_item');
     }
 
     public function pembelian(): HasMany

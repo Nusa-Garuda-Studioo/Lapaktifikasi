@@ -59,12 +59,38 @@ class CheckoutController extends ApiController
         }
 
         $id_customer = $customer->id;
+
+        // Tutup celah bypass bot: item War (baik sebelum mulai maupun sedang aktif) WAJIB melalui halaman web resmi + Turnstile
+        $warService = app(\App\Services\WarDropService::class);
+        $lockedPreStart = $warService->getPreStartLockedItemForVarian((int) $id_varian);
+        if ($lockedPreStart) {
+            $startText = $lockedPreStart->event?->mulai_pada?->timezone('Asia/Jakarta')->format('d M Y H:i') . ' WIB';
+            return $this->sendError("Produk ini termasuk sesi War Event dan baru dibuka pada {$startText} melalui halaman web resmi.", [], 403);
+        }
+
+        $activeWarItem = $warService->getActiveWarItemForVarian((int) $id_varian);
+        if ($activeWarItem) {
+            return $this->sendError('Item War Event hanya dapat diklaim melalui halaman web resmi dengan verifikasi keamanan.', [], 403);
+        }
+
+        // Anti-hoarding & double-order guard (konsisten dengan web checkout)
+        $activePendingCount = Pembelian::where('id_customer', $id_customer)
+            ->where('status', PembelianStatus::PENDING)
+            ->where(fn ($q) => $q->whereNull('reserved_until')->orWhere('reserved_until', '>', now()))
+            ->count();
+        if ($activePendingCount >= 3) {
+            return $this->sendError('Anda masih memiliki 3 pesanan menunggu pembayaran. Selesaikan atau batalkan terlebih dahulu.', [], 422);
+        }
+
         $lock = null;
 
         try {
+            // Non-blocking per-customer lock (hapus block(5) per-varian agar tidak menghabiskan PHP-FPM worker saat war)
             try {
-                $lock = Cache::lock("checkout_varian_{$id_varian}", 10);
-                $lock->block(5);
+                $lock = Cache::lock("checkout_api_customer_{$id_customer}", 10);
+                if (!$lock->get()) {
+                    return $this->sendError('Permintaan checkout Anda sebelumnya sedang diproses. Mohon tunggu sebentar.', [], 429);
+                }
             } catch (\Throwable $e) {
                 // fallback if lock is not supported by driver
             }

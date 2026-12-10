@@ -31,6 +31,8 @@ class Pembelian extends Model
         'gateway_reference',
         'status',
         'reserved_until',
+        'saldo_dikreditkan_at',
+        'stok_terpenuhi_at',
     ];
 
     protected function casts(): array
@@ -38,6 +40,8 @@ class Pembelian extends Model
         return [
             'status' => PembelianStatus::class,
             'reserved_until' => 'datetime',
+            'saldo_dikreditkan_at' => 'datetime',
+            'stok_terpenuhi_at' => 'datetime',
         ];
     }
 
@@ -88,5 +92,47 @@ class Pembelian extends Model
     public function review()
     {
         return $this->hasOne(Review::class, 'id_pembelian', 'id_pembelian');
+    }
+
+    public function paymentAttempts()
+    {
+        return $this->hasMany(PembelianPaymentAttempt::class, 'id_pembelian', 'id_pembelian');
+    }
+
+    public function laporan()
+    {
+        return $this->hasMany(Laporan::class, 'id_pembelian', 'id_pembelian');
+    }
+
+    /**
+     * Cari transaksi berdasarkan order_id aktif ATAU riwayat order_id lama sebelum ganti metode.
+     */
+    public static function findByOrderIdOrAttempt(string $orderId): ?self
+    {
+        $pembelian = static::where('order_id', $orderId)->first();
+        if ($pembelian) {
+            return $pembelian;
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('tbl_pembelian_payment_attempts')) {
+            $attempt = PembelianPaymentAttempt::where('order_id', $orderId)->first();
+            if ($attempt) {
+                return static::where('id_pembelian', $attempt->id_pembelian)->first();
+            }
+        }
+
+        return null;
+    }
+
+    public function isDigitalProduct(): bool
+    {
+        return $this->varianLayanan?->tipeLayanan?->produk?->tipe_produk === 'digital';
+    }
+
+    public function isAwaitingStockFulfillment(): bool
+    {
+        return $this->status === PembelianStatus::SUCCESS
+            && !$this->isDigitalProduct()
+            && $this->id_stok === null;
     }
 }

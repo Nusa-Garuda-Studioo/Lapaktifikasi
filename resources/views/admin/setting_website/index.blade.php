@@ -258,6 +258,113 @@
             </div>
         </div>
 
+        <!-- Card Status & Kontrol Cache Redis (Isolasi 3 DB) -->
+        @if(isset($redisTelemetry))
+        <div class="card shadow-sm border-0 mt-4" style="border-radius: 12px;">
+            <div class="card-header bg-white border-bottom pt-4 pb-3 d-flex flex-wrap justify-content-between align-items-center" style="gap: 10px;">
+                <div>
+                    <h4 class="mb-1 text-dark font-weight-bold">
+                        <i class="bi bi-hdd-network-fill mr-2" style="color: #5417D7;" aria-hidden="true"></i> Status &amp; Kontrol Cache Redis
+                    </h4>
+                    <div class="small text-muted">
+                        Store: <strong>{{ strtoupper($redisTelemetry['cache_store']) }}</strong> |
+                        Session: <strong>{{ strtoupper($redisTelemetry['session_driver']) }} ({{ $redisTelemetry['session_connection'] }})</strong> |
+                        Queue: <strong>{{ strtoupper($redisTelemetry['queue_connection']) }}</strong> |
+                        Client: <strong>{{ $redisTelemetry['redis_client'] }}</strong>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+                    @if($redisTelemetry['connected'])
+                        <span class="badge badge-pill px-3 py-2 font-weight-bold" style="background: #DCFCE7; color: #15803D; font-size: 12px;">
+                            TERHUBUNG (PONG {{ $redisTelemetry['ping_ms'] }} ms)
+                        </span>
+                    @else
+                        <span class="badge badge-pill px-3 py-2 font-weight-bold" style="background: #FEF3C7; color: #92400E; font-size: 12px;">
+                            MODE FALLBACK (Redis tidak aktif)
+                        </span>
+                    @endif
+                </div>
+            </div>
+            <div class="card-body">
+                @if(!$redisTelemetry['connected'] && !empty($redisTelemetry['error']))
+                    <div class="alert alert-warning border-0 rounded-lg small mb-3" style="background: #FEF3C7; color: #92400E;">
+                        <strong>Info Koneksi:</strong> {{ $redisTelemetry['error'] }}. Aplikasi tetap berjalan normal melalui fallback database.
+                    </div>
+                @endif
+
+                <div class="row mb-4">
+                    <div class="col-6 col-md-3 mb-3 mb-md-0">
+                        <div class="p-3 rounded border" style="background: #F8FAFC;">
+                            <div class="small text-muted font-weight-bold">RAM Redis Terpakai</div>
+                            <div class="h5 font-weight-bold text-dark mb-0 mt-1">{{ $redisTelemetry['used_memory_human'] }}</div>
+                            <small class="text-muted">Peak: {{ $redisTelemetry['used_memory_peak_human'] }} / {{ $redisTelemetry['maxmemory_human'] }}</small>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3 mb-3 mb-md-0">
+                        <div class="p-3 rounded border" style="background: #F8FAFC;">
+                            <div class="small text-muted font-weight-bold">Cache Hit Ratio</div>
+                            <div class="h5 font-weight-bold mb-0 mt-1" style="color: #15803D;">
+                                {{ $redisTelemetry['hit_ratio_percent'] !== null ? ($redisTelemetry['hit_ratio_percent'] . '%') : '-' }}
+                            </div>
+                            <small class="text-muted">Hits {{ number_format($redisTelemetry['keyspace_hits']) }} / Miss {{ number_format($redisTelemetry['keyspace_misses']) }}</small>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-3 rounded border" style="background: #F8FAFC;">
+                            <div class="small text-muted font-weight-bold">Keys DB 1 (Cache)</div>
+                            <div class="h5 font-weight-bold mb-0 mt-1" style="color: #4312AD;">{{ number_format($redisTelemetry['db_keys']['cache_db1']) }}</div>
+                            <small class="text-muted">DB 0 Queue/Lock: {{ number_format($redisTelemetry['db_keys']['default_db0']) }}</small>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-3 rounded border" style="background: #F8FAFC;">
+                            <div class="small text-muted font-weight-bold">Keys DB 2 (Session)</div>
+                            <div class="h5 font-weight-bold text-dark mb-0 mt-1">{{ number_format($redisTelemetry['db_keys']['session_db2']) }}</div>
+                            <small class="text-muted">Terisolasi (aman saat flush)</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap mb-4" style="gap: 10px;">
+                    <form action="{{ route('admin.cache.warmup') }}" method="POST">
+                        @csrf
+                        <button type="submit" class="btn font-weight-bold text-white px-4" style="min-height: 44px; border-radius: 10px; background: #5417D7;">
+                            <i class="bi bi-lightning-charge-fill mr-1" aria-hidden="true"></i> Warmup Cache Sekarang
+                        </button>
+                    </form>
+                    <form action="{{ route('admin.cache.flush') }}" method="POST" onsubmit="return confirm('Bersihkan seluruh cache publik di DB 1? Session login user di DB 2 tetap aman.');">
+                        @csrf
+                        <input type="hidden" name="domain" value="all">
+                        <button type="submit" class="btn btn-outline-danger font-weight-bold px-4" style="min-height: 44px; border-radius: 10px;">
+                            <i class="bi bi-trash3 mr-1" aria-hidden="true"></i> Bersihkan Semua Cache Publik (DB 1)
+                        </button>
+                    </form>
+                </div>
+
+                <div class="small font-weight-bold text-dark mb-2">Refresh Parsial per Domain (O(1) Versioned Invalidation)</div>
+                <div class="row">
+                    @foreach($cacheDomains ?? [] as $domainKey => $domainLabel)
+                    <div class="col-12 col-md-6 col-lg-3 mb-2">
+                        <div class="p-2 px-3 rounded border d-flex justify-content-between align-items-center" style="background: #FFFFFF; gap: 8px;">
+                            <div style="min-width: 0;">
+                                <div class="small font-weight-bold text-dark text-truncate">{{ $domainLabel }}</div>
+                                <small class="text-muted">Versi: <code>v{{ $redisTelemetry['domain_versions'][$domainKey] ?? 1 }}</code></small>
+                            </div>
+                            <form action="{{ route('admin.cache.flush') }}" method="POST">
+                                @csrf
+                                <input type="hidden" name="domain" value="{{ $domainKey }}">
+                                <button type="submit" class="btn btn-sm btn-outline-primary font-weight-bold" style="min-height: 36px; border-radius: 8px;">
+                                    Flush
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+        @endif
+
         <!-- Card Broadcast Web Push Notification (PWA) -->
         <div class="card shadow-sm border-0 mt-4" style="border-radius: 12px;">
             <div class="card-header bg-white border-bottom-0 pt-4 pb-3 d-flex flex-wrap justify-content-between align-items-center">

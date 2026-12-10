@@ -57,49 +57,42 @@ class ExpirePakasirTransactions extends Command
 
         foreach ($expiredPurchases as $pembelian) {
             $orderId = $pembelian->order_id;
-            $amount = (int) $pembelian->harga_saat_beli;
-            
+            $amount = (int) round((float) $pembelian->harga_saat_beli);
+
             $this->info("Processing Order ID: {$orderId}");
 
-            // 1. Attempt to cancel on Pakasir
-            $isCancelled = $gateway->cancelTransaction($orderId, $amount);
+            // 1. Verifikasi status asli ke Pakasir TERLEBIH DAHULU sebelum membatalkan
+            try {
+                $statusData = $gateway->verifyStatus($orderId, $amount);
 
-            if ($isCancelled) {
-                // Successfully cancelled on Pakasir, safe to expire locally
-                $this->paymentProcessor->markAsFailed($pembelian, 'expire', 'pakasir');
-                $this->info("Order ID: {$orderId} successfully cancelled and marked as EXPIRED.");
-            } else {
-                Log::warning("Failed to cancel Pakasir transaction. Cross-checking status.", ['order_id' => $orderId]);
-                $this->warn("Failed to cancel Order ID: {$orderId}. Cross-checking status.");
-                
-                // 2. Cross-check status via verifyStatus
-                try {
-                    $statusData = $gateway->verifyStatus($orderId, $amount);
-                    
-                    if ($statusData['status'] === PembelianStatus::SUCCESS) {
-                        // Turned out it was actually paid!
-                        $this->paymentProcessor->markAsSuccess($pembelian, [
-                            'payment_type' => $statusData['payment_type'] ?? 'pakasir',
-                            'payment_gateway' => 'pakasir',
-                            'gross_amount' => $statusData['gross_amount'] ?? $amount,
-                            'transaction_id' => $statusData['transaction_id'] ?? null,
-                        ]);
-                        $this->info("Order ID: {$orderId} was actually SUCCESS. Processed accordingly.");
-                    } else {
-                        // Status is pending/failed/expired on Pakasir, safe to expire locally
-                        $this->paymentProcessor->markAsFailed($pembelian, 'expire', 'pakasir');
-                        $this->info("Order ID: {$orderId} verified as not success. Marked as EXPIRED locally.");
-                    }
-                } catch (\Exception $e) {
-                    Log::error("Failed to verify Pakasir transaction status during expiration check.", [
-                        'order_id' => $orderId,
-                        'error' => $e->getMessage()
+                if ($statusData['status'] === PembelianStatus::SUCCESS) {
+                    $this->paymentProcessor->markAsSuccess($pembelian, [
+                        'payment_type' => $statusData['payment_type'] ?? 'pakasir',
+                        'payment_gateway' => 'pakasir',
+                        'gross_amount' => $statusData['gross_amount'] ?? $amount,
+                        'transaction_id' => $statusData['transaction_id'] ?? null,
                     ]);
-                    $this->error("Failed to verify Order ID: {$orderId}. Forcing local EXPIRE.");
-                    // Force expire locally since time is up and we can't reach API to verify.
-                    $this->paymentProcessor->markAsFailed($pembelian, 'expire', 'pakasir');
+                    $this->info("Order ID: {$orderId} was actually SUCCESS. Processed accordingly.");
+                    continue;
                 }
+            } catch (\Throwable $e) {
+                Log::warning("Gagal verifikasi status Pakasir untuk Order {$orderId}, tunda expiry sampai cek berikutnya.", [
+                    'order_id' => $orderId,
+                    'error' => $e->getMessage(),
+                ]);
+                $this->warn("Skip Order ID: {$orderId} sementara karena gangguan verifikasi API.");
+                continue;
             }
+
+            // 2. Setelah terkonfirmasi belum lunas, batalkan di Pakasir (best-effort) lalu mark EXPIRED
+            try {
+                $gateway->cancelTransaction($orderId, $amount);
+            } catch (\Throwable $cancelEx) {
+                Log::info("Best-effort cancel Pakasir gagal untuk {$orderId}: " . $cancelEx->getMessage());
+            }
+
+            $this->paymentProcessor->markAsFailed($pembelian, 'expire', 'pakasir');
+            $this->info("Order ID: {$orderId} marked as EXPIRED.");
         }
 
         $this->info('Pakasir expiration job completed.');

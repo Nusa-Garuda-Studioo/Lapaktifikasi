@@ -166,7 +166,7 @@
             <h2 class="h6 mb-3 pb-2 border-bottom font-weight-bold text-dark">
                 <i class="bi bi-sliders mr-1" style="color: #5417d7;" aria-hidden="true"></i> Kelola Status (Admin)
             </h2>
-            <form action="{{ route('admin.laporan.status', $laporan->id) }}" method="POST">
+            <form action="{{ route('admin.laporan.status', $laporan->id) }}" method="POST" id="lp-admin-status-form" data-no-guard>
                 @csrf
                 <div class="form-group mb-3">
                     <label for="status_tiket_admin" class="small text-muted mb-1">Ubah Status Tiket</label>
@@ -176,7 +176,7 @@
                         <option value="selesai" {{ $laporan->status === 'selesai' ? 'selected' : '' }}>Selesai</option>
                     </select>
                 </div>
-                <button type="submit" class="btn btn-block font-weight-bold text-white" style="min-height: 44px; border-radius: 10px; background: #5417d7;">Simpan Perubahan</button>
+                <button type="submit" id="lp-admin-status-btn" class="btn btn-block font-weight-bold text-white" style="min-height: 44px; border-radius: 10px; background: #5417d7;">Simpan Perubahan</button>
             </form>
         </div>
         @endif
@@ -189,10 +189,15 @@
                 <h2 class="h6 mb-0 font-weight-bold text-dark">
                     <i class="bi bi-chat-dots-fill mr-1" style="color: #5417d7;" aria-hidden="true"></i> Percakapan / Thread Tiket
                 </h2>
-                <span class="dash-badge dash-badge-info">{{ $laporan->pesan->count() }} Pesan</span>
+                <div class="d-flex align-items-center" style="gap: 8px;">
+                    <span id="lp-live-status-pill" class="dash-badge {{ $laporan->status === 'selesai' ? 'dash-badge-success' : ($laporan->status === 'proses' ? 'dash-badge-warning' : 'dash-badge-info') }}">
+                        {{ $laporan->status === 'selesai' ? 'Selesai' : ($laporan->status === 'proses' ? 'Diproses' : 'Pending') }}
+                    </span>
+                    <span id="lp-thread-count" class="dash-badge dash-badge-info">{{ $laporan->pesan->count() }} Pesan</span>
+                </div>
             </div>
 
-            <div class="p-3 p-md-4" style="background-color: #f8fafc;">
+            <div id="lp-thread-messages" class="p-3 p-md-4" style="background-color: #f8fafc;">
                 @forelse($laporan->pesan as $msg)
                     @php
                         $isMe = ($msg->sender_user_id === $currentUser->id);
@@ -210,7 +215,7 @@
                         };
                     @endphp
 
-                    <div class="mb-3 d-flex {{ $isMe ? 'justify-content-end' : 'justify-content-start' }}">
+                    <div class="mb-3 d-flex {{ $isMe ? 'justify-content-end' : 'justify-content-start' }}" data-msg-id="{{ $msg->id }}">
                         <div class="ticket-bubble {{ $isMe ? 'ticket-bubble-me' : '' }}">
                             <div class="py-2 px-3 d-flex justify-content-between align-items-center flex-wrap border-bottom" style="background: {{ $isMe ? '#f3eeff' : '#f8fafc' }}; gap: 6px;">
                                 <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
@@ -252,15 +257,15 @@
                         </div>
                     </div>
                 @empty
-                    <div class="text-center py-4 text-muted">
+                    <div id="lp-thread-empty" class="text-center py-4 text-muted">
                         <i class="bi bi-chat-left-dots d-block mb-2" style="font-size: 2.25rem;" aria-hidden="true"></i>
                         Belum ada percakapan pada tiket ini.
                     </div>
                 @endforelse
             </div>
 
-            <!-- Form Balasan Pesan -->
-            <div class="bg-white p-3 p-md-4 border-top">
+            <!-- Form Balasan Pesan (AJAX Tanpa Reload + Auto-Lock saat Selesai) -->
+            <div id="lp-reply-wrapper" class="bg-white p-3 p-md-4 border-top">
                 @if($laporan->status === 'selesai')
                     <div class="alert alert-light border mb-0 text-center p-4" style="background: #F0FDF4; border-color: #86EFAC !important; color: #15803D; border-radius: 12px;">
                         <i class="bi bi-check-circle-fill mr-1" aria-hidden="true"></i>
@@ -273,7 +278,7 @@
                         @endif
                     </div>
                 @else
-                <form action="{{ route('laporan.pesan.store', $laporan->id) }}" method="POST" enctype="multipart/form-data">
+                <form action="{{ route('laporan.pesan.store', $laporan->id) }}" method="POST" enctype="multipart/form-data" id="lp-reply-form" data-no-guard>
                     @csrf
                     <div class="form-group mb-3">
                         <label for="pesan" class="small font-weight-bold text-dark mb-1">Tulis Balasan</label>
@@ -286,14 +291,14 @@
                     <div class="row align-items-end">
                         <div class="col-12 col-md-8 mb-3 mb-md-0">
                             <label for="lampiran" class="small font-weight-bold text-muted d-block mb-1">Lampiran (Opsional)</label>
-                            <input type="file" name="lampiran" class="form-control-file @error('lampiran') is-invalid @enderror" id="lampiran" accept="image/*,.pdf">
-                            <small class="text-muted d-block mt-1">Gambar (JPG/PNG) atau PDF, maksimal 2MB.</small>
+                            <input type="file" name="lampiran" class="form-control-file @error('lampiran') is-invalid @enderror" id="lampiran" accept="image/jpeg,image/png,image/gif,image/webp,.pdf" data-max-size-mb="5" data-allowed-ext="jpg,jpeg,png,gif,webp,pdf">
+                            <small class="text-muted d-block mt-1">Gambar (JPG/PNG/GIF/WebP) atau PDF, maksimal 5MB.</small>
                             @error('lampiran')
                                 <div class="invalid-feedback d-block">{{ $message }}</div>
                             @enderror
                         </div>
                         <div class="col-12 col-md-4 text-md-right">
-                            <button type="submit" class="btn font-weight-bold text-white w-100 w-md-auto px-4" style="min-height: 46px; border-radius: 10px; background: #5417d7;">
+                            <button type="submit" id="lp-reply-submit" class="btn font-weight-bold text-white w-100 w-md-auto px-4" style="min-height: 46px; border-radius: 10px; background: #5417d7;">
                                 <i class="bi bi-send-fill mr-1" aria-hidden="true"></i> Kirim Balasan
                             </button>
                         </div>
@@ -304,5 +309,229 @@
         </div>
     </div>
 </div>
+
+@push('scripts')
+<script>
+(function () {
+    const CURRENT_USER_ID = {{ (int) $currentUser->id }};
+    const IS_CUSTOMER = {{ Auth::user()->role_id == 2 ? 'true' : 'false' }};
+    const THREAD_LIVE_URL = @json(route('live.laporan.thread', $laporan->id));
+    const CUSTOMER_LAPORAN_URL = @json(route('customer.laporan'));
+    const CSRF_TOKEN = @json(csrf_token());
+
+    let lastMsgId = 0;
+    let currentTicketStatus = @json($laporan->status);
+
+    document.querySelectorAll('#lp-thread-messages [data-msg-id]').forEach(function (el) {
+        const id = parseInt(el.dataset.msgId, 10) || 0;
+        if (id > lastMsgId) lastMsgId = id;
+    });
+
+    function esc(str) {
+        return window.LpLive ? window.LpLive.escapeHtml(str) : String(str || '');
+    }
+
+    function renderBubbleHtml(msg) {
+        const isMe = (parseInt(msg.sender_user_id, 10) === CURRENT_USER_ID);
+        const roleBadgeClass = msg.sender_role === 'admin' ? 'dash-badge-danger' : (msg.sender_role === 'seller' ? 'dash-badge-warning' : 'dash-badge-info');
+        const roleLabel = msg.sender_role === 'admin' ? 'Admin Support' : (msg.sender_role === 'seller' ? 'Seller' : 'Customer');
+        const sourceHtml = msg.sumber === 'telegram'
+            ? '<span class="badge bg-white border" style="color:#006699;"><i class="bi bi-telegram"></i> Telegram</span>'
+            : '<span class="badge bg-white border text-muted"><i class="bi bi-globe"></i> Web</span>';
+
+        let attachHtml = '';
+        if (msg.lampiran_url) {
+            attachHtml = '<div class="py-2 px-3 bg-white border-top">' + (
+                msg.lampiran_is_pdf
+                    ? '<a href="' + msg.lampiran_url + '" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm font-weight-bold"><i class="bi bi-file-earmark-pdf-fill text-danger mr-1"></i> Buka Lampiran PDF</a>'
+                    : '<a href="' + msg.lampiran_url + '" target="_blank" rel="noopener noreferrer"><img src="' + msg.lampiran_url + '" alt="Lampiran pesan" class="rounded border" style="max-height:180px;max-width:100%;" loading="lazy"></a>'
+            ) + '</div>';
+        }
+
+        return '<div class="mb-3 d-flex ' + (isMe ? 'justify-content-end' : 'justify-content-start') + ' lp-flash-updated" data-msg-id="' + msg.id + '">' +
+            '<div class="ticket-bubble ' + (isMe ? 'ticket-bubble-me' : '') + '">' +
+                '<div class="py-2 px-3 d-flex justify-content-between align-items-center flex-wrap border-bottom" style="background:' + (isMe ? '#f3eeff' : '#f8fafc') + ';gap:6px;">' +
+                    '<div class="d-flex align-items-center flex-wrap" style="gap:6px;">' +
+                        '<span class="dash-badge ' + roleBadgeClass + '">' + roleLabel + '</span>' +
+                        '<strong class="small text-dark">' + esc(msg.sender_name || roleLabel) + '</strong>' +
+                    '</div>' +
+                    '<div class="small text-muted d-flex align-items-center flex-wrap" style="gap:6px;">' +
+                        sourceHtml + '<span>' + esc(msg.created_at_formatted || 'Baru saja') + '</span>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="py-3 px-3 text-dark" style="white-space:pre-wrap;word-break:break-word;font-size:0.94rem;line-height:1.55;">' + esc(msg.body) + '</div>' +
+                attachHtml +
+            '</div>' +
+        '</div>';
+    }
+
+    function appendMessageIfNew(msg) {
+        if (!msg || !msg.id) return false;
+        const container = document.getElementById('lp-thread-messages');
+        if (!container) return false;
+        if (container.querySelector('[data-msg-id="' + msg.id + '"]')) return false;
+
+        const emptyEl = document.getElementById('lp-thread-empty');
+        if (emptyEl) emptyEl.remove();
+
+        container.insertAdjacentHTML('beforeend', renderBubbleHtml(msg));
+        if (msg.id > lastMsgId) lastMsgId = msg.id;
+
+        const countEl = document.getElementById('lp-thread-count');
+        if (countEl) {
+            const total = container.querySelectorAll('[data-msg-id]').length;
+            countEl.textContent = total + ' Pesan';
+        }
+        return true;
+    }
+
+    function applyTicketStatusUi(nextStatus) {
+        if (!nextStatus || nextStatus === currentTicketStatus) return;
+        currentTicketStatus = nextStatus;
+
+        const pill = document.getElementById('lp-live-status-pill');
+        if (pill) {
+            pill.className = 'dash-badge ' + (nextStatus === 'selesai' ? 'dash-badge-success' : (nextStatus === 'proses' ? 'dash-badge-warning' : 'dash-badge-info'));
+            pill.textContent = nextStatus === 'selesai' ? 'Selesai' : (nextStatus === 'proses' ? 'Diproses' : 'Pending');
+        }
+        const adminSelect = document.getElementById('status_tiket_admin');
+        if (adminSelect) adminSelect.value = nextStatus;
+
+        if (nextStatus === 'selesai') {
+            const replyWrap = document.getElementById('lp-reply-wrapper');
+            if (replyWrap) {
+                replyWrap.innerHTML =
+                    '<div class="alert alert-light border mb-0 text-center p-4" style="background:#F0FDF4;border-color:#86EFAC !important;color:#15803D;border-radius:12px;">' +
+                        '<i class="bi bi-check-circle-fill mr-1"></i><strong>Tiket ini telah selesai dan ditutup.</strong>' +
+                        '<p class="small mb-3 mt-1" style="color:#4B5563;">Percakapan sudah dikunci secara otomatis.</p>' +
+                        (IS_CUSTOMER ? '<a href="' + CUSTOMER_LAPORAN_URL + '" class="btn btn-sm font-weight-bold text-white px-4" style="min-height:44px;border-radius:10px;background:#5417D7;display:inline-flex;align-items:center;">Buat Laporan Baru</a>' : '') +
+                    '</div>';
+            }
+            if (window.LpLive) {
+                window.LpLive.toast('Tiket laporan ini telah ditandai Selesai.', 'success');
+                window.LpLive.stop('laporan_thread_live');
+            }
+        }
+    }
+
+    // 1. Kirim Balasan via AJAX (anti-double-click + tanpa reload)
+    const replyForm = document.getElementById('lp-reply-form');
+    if (replyForm) {
+        let replyIdemKey = window.LpGuard ? window.LpGuard.generateKey() : String(Date.now());
+        replyForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            if (window.LpGuard && !window.LpGuard.validateFiles(replyForm)) return;
+
+            const submitBtn = document.getElementById('lp-reply-submit');
+            const runFn = window.LpGuard ? window.LpGuard.runLocked : function (_, __, fn) { return fn(); };
+
+            runFn('send_thread_reply', { button: submitBtn, loadingText: 'Mengirim...' }, async function () {
+                const formData = new FormData(replyForm);
+                formData.set('_idempotency_key', replyIdemKey);
+
+                const res = await fetch(replyForm.action, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': CSRF_TOKEN,
+                    },
+                    body: formData,
+                });
+
+                const data = await res.json().catch(() => ({}));
+                if (data && data.is_closed) {
+                    applyTicketStatusUi('selesai');
+                    return;
+                }
+                if (!res.ok || !data.success) {
+                    if (window.LpLive) window.LpLive.toast(data.message || 'Gagal mengirim balasan.', 'danger');
+                    return;
+                }
+
+                if (data.pesan) {
+                    appendMessageIfNew(data.pesan);
+                }
+                if (data.ticket_status) {
+                    applyTicketStatusUi(data.ticket_status);
+                }
+                replyForm.reset();
+                replyIdemKey = window.LpGuard ? window.LpGuard.generateKey() : String(Date.now());
+                if (window.LpLive) window.LpLive.toast('Balasan terkirim.', 'success', 2500);
+            });
+        });
+    }
+
+    // 2. Admin Update Status via AJAX tanpa reload
+    const adminStatusForm = document.getElementById('lp-admin-status-form');
+    if (adminStatusForm) {
+        adminStatusForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const btn = document.getElementById('lp-admin-status-btn');
+            const runFn = window.LpGuard ? window.LpGuard.runLocked : function (_, __, fn) { return fn(); };
+            runFn('admin_ticket_status', { button: btn, loadingText: 'Menyimpan...' }, async function () {
+                const formData = new FormData(adminStatusForm);
+                const res = await fetch(adminStatusForm.action, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': CSRF_TOKEN,
+                    },
+                    body: formData,
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.success) {
+                    applyTicketStatusUi(data.status);
+                    if (window.LpLive) window.LpLive.toast('Status tiket diperbarui.', 'success');
+                } else if (window.LpLive) {
+                    window.LpLive.toast(data.message || 'Gagal memperbarui status.', 'danger');
+                }
+            });
+        });
+    }
+
+    // 3. Smart Adaptive Polling untuk pesan baru (Web + Telegram) & status tiket
+    if (window.LpLive && currentTicketStatus !== 'selesai') {
+        window.LpLive.poll({
+            id: 'laporan_thread_live',
+            url: function () {
+                return THREAD_LIVE_URL + '?after_id=' + encodeURIComponent(lastMsgId);
+            },
+            intervalMs: 3500,
+            maxIntervalMs: 10000,
+            pauseWhenModalOpen: true,
+            pauseWhenTyping: false,
+            onData: function (data) {
+                if (!data) return false;
+                let changed = false;
+                if (Array.isArray(data.messages) && data.messages.length > 0) {
+                    let receivedFromOther = false;
+                    data.messages.forEach(function (m) {
+                        if (appendMessageIfNew(m)) {
+                            changed = true;
+                            if (parseInt(m.sender_user_id, 10) !== CURRENT_USER_ID) {
+                                receivedFromOther = true;
+                            }
+                        }
+                    });
+                    if (receivedFromOther) {
+                        window.LpLive.toast('Ada pesan balasan baru masuk di thread ini.', 'info');
+                    }
+                }
+                if (data.status && data.status !== currentTicketStatus) {
+                    applyTicketStatusUi(data.status);
+                    changed = true;
+                }
+                return changed;
+            },
+            shouldStop: function (data) {
+                return !!(data && data.is_closed);
+            }
+        });
+    }
+})();
+</script>
+@endpush
 
 @endsection

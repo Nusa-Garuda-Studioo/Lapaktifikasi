@@ -106,23 +106,37 @@ class ProductController extends Controller
             return redirect('/menu_produk/create')->withErrors($validator)->withInput();
         }
 
+        $idempotency = app(\App\Services\IdempotencyService::class);
+        $idemKey = $idempotency->extractKey($request);
+        if ($idemKey && !$idempotency->acquireActionGuard('seller_produk_store', Auth::id() . ':' . $idemKey, 60)) {
+            return redirect('/menu_produk')->with('info', 'Produk sedang diproses atau sudah ditambahkan.');
+        }
+
         $gambarName = null;
         if ($request->hasFile('gambar')) {
             $file = $request->file('gambar');
-            $gambarName = time() . '_' . $file->getClientOriginalName();
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+            $gambarName = time() . '_' . \Illuminate\Support\Str::random(10) . '.' . $ext;
             $file->move(public_path('assets/img/produk_premium'), $gambarName);
         }
 
-        ProdukModel::create([
-            'nama_produk' => $request->input('nama_produk'),
-            'tipe_produk' => 'premium',
-            'deskripsi'   => $request->input('deskripsi'),
-            'gambar'      => $gambarName,
-            'file'        => null,
-            'harga'       => null,
-            'status'      => $request->input('status'),
-            'id_toko'     => $toko->id_toko,
-        ]);
+        try {
+            ProdukModel::create([
+                'nama_produk' => $request->input('nama_produk'),
+                'tipe_produk' => 'premium',
+                'deskripsi'   => $request->input('deskripsi'),
+                'gambar'      => $gambarName,
+                'file'        => null,
+                'harga'       => null,
+                'status'      => $request->input('status'),
+                'id_toko'     => $toko->id_toko,
+            ]);
+        } catch (\Throwable $e) {
+            if ($gambarName && file_exists(public_path('assets/img/produk_premium/' . $gambarName))) {
+                @unlink(public_path('assets/img/produk_premium/' . $gambarName));
+            }
+            throw $e;
+        }
 
         $this->setSessionFlash('success', 'Produk berhasil ditambahkan.');
         return redirect('/menu_produk');
@@ -194,18 +208,30 @@ class ProductController extends Controller
         $updateProduct->deskripsi   = $request->input('deskripsi');
         $updateProduct->status      = $request->input('status');
 
+        $oldGambar = $updateProduct->gambar;
+        $newGambarName = null;
+
         if ($request->hasFile('gambar')) {
-            // Hapus gambar lama
-            if ($updateProduct->gambar && file_exists(public_path('assets/img/produk_premium/' . $updateProduct->gambar))) {
-                @unlink(public_path('assets/img/produk_premium/' . $updateProduct->gambar));
-            }
             $file = $request->file('gambar');
-            $gambarName = time() . '_' . $file->getClientOriginalName();
-            $file->move(public_path('assets/img/produk_premium'), $gambarName);
-            $updateProduct->gambar = $gambarName;
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+            $newGambarName = time() . '_' . \Illuminate\Support\Str::random(10) . '.' . $ext;
+            $file->move(public_path('assets/img/produk_premium'), $newGambarName);
+            $updateProduct->gambar = $newGambarName;
         }
 
-        $updateProduct->save();
+        try {
+            $updateProduct->save();
+        } catch (\Throwable $e) {
+            if ($newGambarName && file_exists(public_path('assets/img/produk_premium/' . $newGambarName))) {
+                @unlink(public_path('assets/img/produk_premium/' . $newGambarName));
+            }
+            throw $e;
+        }
+
+        // Hapus file lama hanya setelah file baru dan DB sukses disimpan
+        if ($newGambarName && $oldGambar && file_exists(public_path('assets/img/produk_premium/' . $oldGambar))) {
+            @unlink(public_path('assets/img/produk_premium/' . $oldGambar));
+        }
 
         $this->setSessionFlash('success', 'Produk berhasil diupdate.');
         return redirect('/menu_produk');
@@ -232,30 +258,47 @@ class ProductController extends Controller
         }
 
         try {
-            $tipeIds = TipeLayanan::where('id_produk', $produk->id_produk)->pluck('id_tipe');
-            $varianIds = VarianLayanan::whereIn('id_tipe', $tipeIds)->pluck('id_varian');
-            $hasPurchases = \App\Models\Pembelian::whereIn('id_varian', $varianIds)->exists();
+            $deletedFully = false;
+            $gambarToUnlink = null;
 
-            if ($hasPurchases) {
-                StokAkun::whereIn('id_varian', $varianIds)->where('status', \App\Enums\StokStatus::TERSEDIA)->delete();
-                VarianLayanan::whereIn('id_tipe', $tipeIds)->update(['status' => 'nonaktif']);
-                TipeLayanan::where('id_produk', $produk->id_produk)->update(['status' => 'nonaktif']);
-                $produk->update(['status' => 'nonaktif']);
+            \Illuminate\Support\Facades\DB::transaction(function () use ($produk, &$deletedFully, &$gambarToUnlink) {
+                $lockedProduk = ProdukModel::where('id_produk', $produk->id_produk)->lockForUpdate()->first();
+                if (!$lockedProduk) {
+                    return;
+                }
 
+                $tipeIds = TipeLayanan::where('id_produk', $lockedProduk->id_produk)->lockForUpdate()->pluck('id_tipe');
+                $varianIds = VarianLayanan::whereIn('id_tipe', $tipeIds)->lockForUpdate()->pluck('id_varian');
+
+                // Kunci seluruh stok varian ini agar checkout konkuren tidak bisa menyelip di antara exists() dan delete()
+                StokAkun::whereIn('id_varian', $varianIds)->lockForUpdate()->get();
+
+                $hasPurchases = \App\Models\Pembelian::whereIn('id_varian', $varianIds)->exists();
+
+                if ($hasPurchases) {
+                    StokAkun::whereIn('id_varian', $varianIds)->where('status', \App\Enums\StokStatus::TERSEDIA)->delete();
+                    VarianLayanan::whereIn('id_tipe', $tipeIds)->update(['status' => 'nonaktif']);
+                    TipeLayanan::where('id_produk', $lockedProduk->id_produk)->update(['status' => 'nonaktif']);
+                    $lockedProduk->update(['status' => 'nonaktif']);
+                    return;
+                }
+
+                StokAkun::whereIn('id_varian', $varianIds)->delete();
+                VarianLayanan::whereIn('id_tipe', $tipeIds)->delete();
+                TipeLayanan::where('id_produk', $lockedProduk->id_produk)->delete();
+                $gambarToUnlink = $lockedProduk->gambar;
+                $lockedProduk->delete();
+                $deletedFully = true;
+            });
+
+            if ($deletedFully) {
+                if ($gambarToUnlink && file_exists(public_path('assets/img/produk_premium/' . $gambarToUnlink))) {
+                    @unlink(public_path('assets/img/produk_premium/' . $gambarToUnlink));
+                }
+                $this->setSessionFlash('success', 'Produk berhasil dihapus.');
+            } else {
                 $this->setSessionFlash('success', 'Produk ini memiliki riwayat transaksi. Status produk & varian diubah menjadi non-aktif agar data pembeli tetap aman.');
-                return redirect('/menu_produk');
             }
-
-            StokAkun::whereIn('id_varian', $varianIds)->delete();
-            VarianLayanan::whereIn('id_tipe', $tipeIds)->delete();
-            TipeLayanan::where('id_produk', $produk->id_produk)->delete();
-
-            if ($produk->gambar && file_exists(public_path('assets/img/produk_premium/' . $produk->gambar))) {
-                @unlink(public_path('assets/img/produk_premium/' . $produk->gambar));
-            }
-
-            $produk->delete();
-            $this->setSessionFlash('success', 'Produk berhasil dihapus.');
         } catch (\Exception $e) {
             TipeLayanan::where('id_produk', $produk->id_produk)->update(['status' => 'nonaktif']);
             $produk->update(['status' => 'nonaktif']);
@@ -333,201 +376,344 @@ class ProductController extends Controller
         }
 
         $id_customer = $customer->id;
+
+        // Cegah colong start sebelum waktu mulai Event War 12.12
+        $warService = app(\App\Services\WarDropService::class);
+        $lockedPreStart = $warService->getPreStartLockedItemForVarian($id_varian);
+        if ($lockedPreStart) {
+            $startText = $lockedPreStart->event?->mulai_pada?->timezone('Asia/Jakarta')->format('d M Y H:i') . ' WIB';
+            return redirect()->back()->with('error', "Produk ini terkunci khusus untuk sesi War Event dan baru dapat dibeli mulai {$startText}.");
+        }
+
+        // Jika varian sedang menjadi item War aktif, wajibkan melewati halaman War Event + Turnstile (cegah bypass bot lewat form reguler)
+        $activeWarItem = $warService->getActiveWarItemForVarian($id_varian);
+        if ($activeWarItem) {
+            $eventUrl = $activeWarItem->event
+                ? route('event.show', $activeWarItem->event->slug)
+                : route('event.duabelas');
+            return redirect($eventUrl)->with('info', 'Produk ini sedang berlangsung dalam sesi War Event. Silakan klaim melalui tombol War resmi di halaman event.');
+        }
+
         $minGatewayAmount = app(PaymentChannelCatalogService::class)->getMinimumSupportedAmount();
+        $expectedPriceRaw = $request->input('expected_price');
+        $expectedPrice = is_numeric($expectedPriceRaw) ? (int) round((float) $expectedPriceRaw) : null;
+
+        $idempotency = app(\App\Services\IdempotencyService::class);
+        $idemKey = $idempotency->extractKey($request);
+        $customerLock = null;
 
         try {
-            $pembelian = \Illuminate\Support\Facades\DB::transaction(function () use ($id_varian, $id_customer, $kode_voucher, $minGatewayAmount) {
-                $varian = \App\Models\VarianLayanan::with('tipeLayanan.produk.toko')->find($id_varian);
-                $tipe = $varian?->tipeLayanan;
-                $produk = $tipe?->produk;
-                $toko = $produk?->toko;
+            try {
+                $customerLock = \Illuminate\Support\Facades\Cache::lock("checkout_customer_{$id_customer}", 15);
+                $customerLock->block(8);
+            } catch (\Throwable $e) {
+                // fallback jika driver cache tidak mendukung lock
+            }
 
-                $isActiveStatus = fn (?string $s) => in_array(strtolower((string) $s), ['aktif', 'active'], true);
-                if (
-                    !$varian || !$tipe || !$produk || !$toko
-                    || !$isActiveStatus($varian->status)
-                    || !$isActiveStatus($tipe->status)
-                    || !$isActiveStatus($produk->status)
-                    || !$isActiveStatus($toko->status)
-                    || $toko->is_banned
-                ) {
-                    throw new \Exception('Maaf, produk atau varian ini sedang tidak tersedia untuk dibeli.');
-                }
-
-                $isDigital = $produk->tipe_produk === 'digital';
-
-                $stok = null;
-                if (!$isDigital) {
-                    $stok = \App\Models\StokAkun::where('id_varian', $id_varian)
-                        ->where('status', \App\Enums\StokStatus::TERSEDIA)
-                        ->orderBy('created_at', 'asc')
-                        ->lockForUpdate()
+            $outcome = $idempotency->execute(
+                "checkout_web_{$id_customer}",
+                $idemKey,
+                function () use ($id_varian, $id_customer, $kode_voucher, $minGatewayAmount, $expectedPrice) {
+                    // 1. Cek order PENDING aktif yang sudah ada pada varian yang sama -> reuse otomatis (cegah double-order / tab ganda)
+                    $existingSameVariant = \App\Models\Pembelian::where('id_customer', $id_customer)
+                        ->where('id_varian', $id_varian)
+                        ->where('status', \App\Enums\PembelianStatus::PENDING)
+                        ->where(function ($q) {
+                            $q->whereNull('reserved_until')->orWhere('reserved_until', '>', now());
+                        })
+                        ->latest('id_pembelian')
                         ->first();
 
-                    if (!$stok) {
-                        throw new \App\Exceptions\StokHabisException('Stok untuk varian ini sedang habis.');
-                    }
-                }
-
-                $harga_varian = (float) $varian->harga;
-                $harga_saat_beli = $harga_varian;
-                $nominal_diskon = 0.0;
-                $voucher_dipakai = null;
-                $id_event_item = null;
-                $harga_normal_sebelum_promo = null;
-                $potongan_event = 0.0;
-                $activeEvent = null;
-
-                // Cek & kunci kuota Promo Event / Flash Sale aktif bila tersedia untuk varian ini
-                $eventService = app(\App\Services\EventPromoService::class);
-                $activeEventItem = $eventService->resolveActiveEventItemForVarian((int) $id_varian);
-                if ($activeEventItem) {
-                    $reservedEventItem = $eventService->reserveQuota($activeEventItem->id_event_item, (int) $id_customer);
-                    $harga_normal_sebelum_promo = $harga_varian;
-                    $harga_varian = (float) $reservedEventItem->harga_promo;
-                    $harga_saat_beli = $harga_varian;
-                    $potongan_event = max(0.0, $harga_normal_sebelum_promo - $harga_varian);
-                    $id_event_item = $reservedEventItem->id_event_item;
-                    $activeEvent = $reservedEventItem->event;
-                }
-
-                // Proses Voucher bila diisi
-                if ($kode_voucher !== '') {
-                    if ($activeEvent && !$activeEvent->allow_voucher_stacking) {
-                        throw new \Exception("Produk ini sudah menggunakan harga promo Event '{$activeEvent->nama_event}' dan tidak dapat digabung dengan kode voucher tambahan.");
+                    if ($existingSameVariant) {
+                        return [
+                            'reused_pending' => true,
+                            'order_id' => $existingSameVariant->order_id,
+                            'id_pembelian' => $existingSameVariant->id_pembelian,
+                            'is_free' => false,
+                        ];
                     }
 
-                    $voucher = \App\Models\Voucher::where('kode', $kode_voucher)->lockForUpdate()->first();
+                    // 2. Anti-hoarding: batasi maksimal 3 order PENDING aktif total per customer lintas produk
+                    $activePendingCount = \App\Models\Pembelian::where('id_customer', $id_customer)
+                        ->where('status', \App\Enums\PembelianStatus::PENDING)
+                        ->where(function ($q) {
+                            $q->whereNull('reserved_until')->orWhere('reserved_until', '>', now());
+                        })
+                        ->count();
 
-                    if (!$voucher || !$voucher->is_active) {
-                        throw new \Exception("Kode voucher '{$kode_voucher}' tidak valid atau sedang tidak aktif.");
+                    if ($activePendingCount >= 3) {
+                        throw new \Exception('Anda masih memiliki 3 pesanan menunggu pembayaran. Silakan selesaikan atau batalkan pesanan sebelumnya di halaman Riwayat Pesanan terlebih dahulu.');
                     }
 
-                    $now = now();
-                    if ($voucher->berlaku_dari && $now->lt($voucher->berlaku_dari)) {
-                        throw new \Exception("Voucher '{$kode_voucher}' belum memasuki masa berlaku.");
-                    }
+                    $pembelian = \Illuminate\Support\Facades\DB::transaction(function () use ($id_varian, $id_customer, $kode_voucher, $minGatewayAmount, $expectedPrice) {
+                        $varian = \App\Models\VarianLayanan::with('tipeLayanan.produk.toko')->find($id_varian);
+                        $tipe = $varian?->tipeLayanan;
+                        $produk = $tipe?->produk;
+                        $toko = $produk?->toko;
 
-                    if ($voucher->berlaku_sampai && $now->gt(\Carbon\Carbon::parse($voucher->berlaku_sampai)->endOfDay())) {
-                        throw new \Exception("Voucher '{$kode_voucher}' sudah kedaluwarsa.");
-                    }
-
-                    if ($voucher->kuota_total !== null && $voucher->kuota_terpakai >= $voucher->kuota_total) {
-                        throw new \Exception("Kuota voucher '{$kode_voucher}' telah habis.");
-                    }
-
-                    // Scope check
-                    $idTokoProduk = $produk->id_toko;
-                    if ($voucher->scope === 'toko_spesifik' && (int) $voucher->id_toko !== (int) $idTokoProduk) {
-                        throw new \Exception("Voucher '{$kode_voucher}' tidak berlaku untuk toko produk ini.");
-                    }
-
-                    // Minimal transaction check
-                    if ($harga_varian < (float) $voucher->minimal_transaksi) {
-                        $minRp = number_format((float) $voucher->minimal_transaksi, 0, ',', '.');
-                        throw new \Exception("Minimal belanja untuk voucher '{$kode_voucher}' adalah Rp {$minRp}.");
-                    }
-
-                    // Cegah pemakaian ulang voucher oleh customer yang sama
-                    $existingKlaim = \App\Models\VoucherKlaim::where('id_voucher', $voucher->id_voucher)
-                        ->where('id_customer', $id_customer)
-                        ->lockForUpdate()
-                        ->first();
-
-                    if ($existingKlaim && $existingKlaim->id_pembelian !== null) {
-                        throw new \Exception("Voucher '{$kode_voucher}' sudah pernah Anda gunakan sebelumnya.");
-                    }
-
-                    if (!$existingKlaim) {
-                        \App\Models\VoucherKlaim::create([
-                            'id_voucher' => $voucher->id_voucher,
-                            'id_customer' => $id_customer,
-                            'id_pembelian' => null,
-                            'created_at' => now(),
-                        ]);
-                    }
-
-                    // Hitung potongan (mendukung enum 'persen' maupun alias 'persentase')
-                    if (in_array(strtolower((string) $voucher->tipe_diskon), ['persen', 'persentase'], true)) {
-                        $potongan = ($harga_varian * (float) $voucher->nilai_diskon) / 100.0;
-                        if ($voucher->maksimal_potongan !== null && (float) $voucher->maksimal_potongan > 0) {
-                            $potongan = min($potongan, (float) $voucher->maksimal_potongan);
+                        $isActiveStatus = fn (?string $s) => in_array(strtolower((string) $s), ['aktif', 'active'], true);
+                        if (
+                            !$varian || !$tipe || !$produk || !$toko
+                            || !$isActiveStatus($varian->status)
+                            || !$isActiveStatus($tipe->status)
+                            || !$isActiveStatus($produk->status)
+                            || !$isActiveStatus($toko->status)
+                            || $toko->is_banned
+                        ) {
+                            throw new \Exception('Maaf, produk atau varian ini sedang tidak tersedia untuk dibeli.');
                         }
-                    } else {
-                        $potongan = (float) $voucher->nilai_diskon;
+
+                        $isDigital = $produk->tipe_produk === 'digital';
+
+                        $stok = null;
+                        if (!$isDigital) {
+                            $stokQuery = \App\Models\StokAkun::where('id_varian', $id_varian)
+                                ->where('status', \App\Enums\StokStatus::TERSEDIA)
+                                ->orderBy('created_at', 'asc');
+
+                            if (\Illuminate\Support\Facades\DB::getDriverName() === 'mysql') {
+                                $stokQuery->lock('for update skip locked');
+                            } else {
+                                $stokQuery->lockForUpdate();
+                            }
+
+                            $stok = $stokQuery->first();
+
+                            if (!$stok) {
+                                throw new \App\Exceptions\StokHabisException('Stok untuk varian ini sedang habis.');
+                            }
+                        }
+
+                        $harga_varian = (float) $varian->harga;
+                        $harga_saat_beli = $harga_varian;
+                        $nominal_diskon = 0.0;
+                        $voucher_dipakai = null;
+                        $id_event_item = null;
+                        $harga_normal_sebelum_promo = null;
+                        $potongan_event = 0.0;
+                        $activeEvent = null;
+
+                        // Cek & kunci kuota Promo Event / Flash Sale aktif bila tersedia untuk varian ini
+                        $eventService = app(\App\Services\EventPromoService::class);
+                        $activeEventItem = $eventService->resolveActiveEventItemForVarian((int) $id_varian);
+                        if ($activeEventItem) {
+                            $reservedEventItem = $eventService->reserveQuota($activeEventItem->id_event_item, (int) $id_customer);
+                            $harga_normal_sebelum_promo = $harga_varian;
+                            // Lindungi pembeli jika harga normal seller lebih rendah daripada harga promo
+                            $harga_varian = min($harga_varian, (float) $reservedEventItem->harga_promo);
+                            $harga_saat_beli = $harga_varian;
+                            $potongan_event = max(0.0, $harga_normal_sebelum_promo - $harga_varian);
+                            $id_event_item = $reservedEventItem->id_event_item;
+                            $activeEvent = $reservedEventItem->event;
+                        }
+
+                        // Validasi perubahan harga/promo di tengah checkout (cegah lonjakan harga diam-diam)
+                        if ($expectedPrice !== null && $expectedPrice !== (int) round($harga_varian)) {
+                            $expectedRp = number_format($expectedPrice, 0, ',', '.');
+                            $actualRp = number_format((int) round($harga_varian), 0, ',', '.');
+                            throw new \Exception("Harga atau promo varian baru saja berubah dari Rp {$expectedRp} menjadi Rp {$actualRp}. Silakan periksa kembali harga terbaru sebelum melanjutkan pembelian.");
+                        }
+
+                        // Proses Voucher bila diisi
+                        if ($kode_voucher !== '') {
+                            if ($activeEvent && !$activeEvent->allow_voucher_stacking) {
+                                throw new \Exception("Produk ini sudah menggunakan harga promo Event '{$activeEvent->nama_event}' dan tidak dapat digabung dengan kode voucher tambahan.");
+                            }
+
+                            $voucher = \App\Models\Voucher::where('kode', $kode_voucher)->lockForUpdate()->first();
+
+                            if (!$voucher || !$voucher->is_active) {
+                                throw new \Exception("Kode voucher '{$kode_voucher}' tidak valid atau sedang tidak aktif.");
+                            }
+
+                            $now = now();
+                            if ($voucher->berlaku_dari && $now->lt($voucher->berlaku_dari)) {
+                                throw new \Exception("Voucher '{$kode_voucher}' belum memasuki masa berlaku.");
+                            }
+
+                            if ($voucher->berlaku_sampai && $now->gt(\Carbon\Carbon::parse($voucher->berlaku_sampai)->endOfDay())) {
+                                throw new \Exception("Voucher '{$kode_voucher}' sudah kedaluwarsa.");
+                            }
+
+                            // Hitung juga order PENDING aktif yang sedang memegang kuota voucher ini (cegah oversell kuota)
+                            $pendingVoucherUses = \App\Models\Pembelian::where('id_voucher_dipakai', $voucher->id_voucher)
+                                ->where('status', \App\Enums\PembelianStatus::PENDING)
+                                ->where(function ($q) {
+                                    $q->whereNull('reserved_until')->orWhere('reserved_until', '>', now());
+                                })
+                                ->count();
+
+                            if ($voucher->kuota_total !== null && ($voucher->kuota_terpakai + $pendingVoucherUses) >= $voucher->kuota_total) {
+                                throw new \Exception("Kuota voucher '{$kode_voucher}' telah habis atau sedang diproses oleh pembeli lain.");
+                            }
+
+                            // Scope check
+                            $idTokoProduk = $produk->id_toko;
+                            if ($voucher->scope === 'toko_spesifik' && (int) $voucher->id_toko !== (int) $idTokoProduk) {
+                                throw new \Exception("Voucher '{$kode_voucher}' tidak berlaku untuk toko produk ini.");
+                            }
+
+                            // Minimal transaction check
+                            if ($harga_varian < (float) $voucher->minimal_transaksi) {
+                                $minRp = number_format((float) $voucher->minimal_transaksi, 0, ',', '.');
+                                throw new \Exception("Minimal belanja untuk voucher '{$kode_voucher}' adalah Rp {$minRp}.");
+                            }
+
+                            // Cegah pemakaian ulang voucher oleh customer yang sama (baik sudah SUCCESS maupun sedang PENDING di order lain)
+                            $hasPendingSameVoucher = \App\Models\Pembelian::where('id_customer', $id_customer)
+                                ->where('id_voucher_dipakai', $voucher->id_voucher)
+                                ->where('status', \App\Enums\PembelianStatus::PENDING)
+                                ->where(function ($q) {
+                                    $q->whereNull('reserved_until')->orWhere('reserved_until', '>', now());
+                                })
+                                ->exists();
+
+                            if ($hasPendingSameVoucher) {
+                                throw new \Exception("Voucher '{$kode_voucher}' sedang digunakan pada pesanan Anda yang lain yang menunggu pembayaran.");
+                            }
+
+                            $existingKlaim = \App\Models\VoucherKlaim::where('id_voucher', $voucher->id_voucher)
+                                ->where('id_customer', $id_customer)
+                                ->lockForUpdate()
+                                ->first();
+
+                            if ($existingKlaim && $existingKlaim->id_pembelian !== null) {
+                                throw new \Exception("Voucher '{$kode_voucher}' sudah pernah Anda gunakan sebelumnya.");
+                            }
+
+                            if (!$existingKlaim) {
+                                \App\Models\VoucherKlaim::create([
+                                    'id_voucher' => $voucher->id_voucher,
+                                    'id_customer' => $id_customer,
+                                    'id_pembelian' => null,
+                                    'created_at' => now(),
+                                ]);
+                            }
+
+                            // Hitung potongan (mendukung enum 'persen' maupun alias 'persentase')
+                            if (in_array(strtolower((string) $voucher->tipe_diskon), ['persen', 'persentase'], true)) {
+                                $potongan = ($harga_varian * (float) $voucher->nilai_diskon) / 100.0;
+                                if ($voucher->maksimal_potongan !== null && (float) $voucher->maksimal_potongan > 0) {
+                                    $potongan = min($potongan, (float) $voucher->maksimal_potongan);
+                                }
+                            } else {
+                                $potongan = (float) $voucher->nilai_diskon;
+                            }
+
+                            $nominal_diskon = round(min($harga_varian, max(0.0, $potongan)));
+                            $harga_saat_beli = round(max(0.0, $harga_varian - $nominal_diskon));
+                            $voucher_dipakai = $voucher->id_voucher;
+                        }
+
+                        // Cek batas minimal gateway bila total tidak gratis (Rp 1 .. Rp 999)
+                        if ($harga_saat_beli > 0 && $harga_saat_beli < $minGatewayAmount) {
+                            $sisaRp = number_format($harga_saat_beli, 0, ',', '.');
+                            $minGwRp = number_format($minGatewayAmount, 0, ',', '.');
+                            throw new \Exception(
+                                "Total tagihan setelah diskon sebesar Rp {$sisaRp} berada di bawah batas minimal pembayaran online (Rp {$minGwRp}). Silakan lepaskan voucher atau pilih varian lain."
+                            );
+                        }
+
+                        $ttlMinutes = ($id_event_item !== null && isset($reservedEventItem))
+                            ? $reservedEventItem->effectivePaymentTtlMinutes()
+                            : 15;
+                        $reserved_expired_at = now()->addMinutes($ttlMinutes);
+
+                        if ($stok) {
+                            $stok->update([
+                                'status' => \App\Enums\StokStatus::RESERVED,
+                                'reserved_at' => now(),
+                                'reserved_expired_at' => $reserved_expired_at,
+                            ]);
+                        }
+
+                        $pembelianData = [
+                            'order_id' => (string) \Illuminate\Support\Str::ulid(),
+                            'id_customer' => $id_customer,
+                            'id_varian' => $id_varian,
+                            'id_stok' => $stok?->id_stok,
+                            'harga_saat_beli' => $harga_saat_beli,
+                            'id_voucher_dipakai' => $voucher_dipakai,
+                            'nominal_diskon' => $nominal_diskon,
+                            'status' => \App\Enums\PembelianStatus::PENDING,
+                            'reserved_until' => $reserved_expired_at,
+                        ];
+
+                        if ($id_event_item !== null) {
+                            $pembelianData['id_event_item'] = $id_event_item;
+                            $pembelianData['harga_normal_sebelum_promo'] = $harga_normal_sebelum_promo;
+                            $pembelianData['potongan_event'] = $potongan_event;
+                        }
+
+                        $pembelian = \App\Models\Pembelian::create($pembelianData);
+
+                        if ($stok) {
+                            $stok->update([
+                                'id_pembelian' => $pembelian->id_pembelian,
+                            ]);
+                        }
+
+                        if (\Illuminate\Support\Facades\Schema::hasTable('tbl_pembelian_payment_attempts')) {
+                            \App\Models\PembelianPaymentAttempt::create([
+                                'id_pembelian' => $pembelian->id_pembelian,
+                                'order_id' => $pembelian->order_id,
+                                'status' => 'active',
+                            ]);
+                        }
+
+                        return $pembelian;
+                    });
+
+                    // Jika total Rp 0 (Voucher Diskon 100%), langsung proses selesai otomatis di dalam lock customer
+                    if ((int) round((float) $pembelian->harga_saat_beli) <= 0) {
+                        app(PaymentProcessingService::class)->markAsSuccess($pembelian, [
+                            'payment_type' => 'voucher_100',
+                            'payment_gateway' => 'voucher',
+                            'gross_amount' => 0,
+                            'transaction_id' => 'VOUCHER-' . $pembelian->order_id,
+                        ]);
+
+                        return [
+                            'reused_pending' => false,
+                            'order_id' => $pembelian->order_id,
+                            'id_pembelian' => $pembelian->id_pembelian,
+                            'is_free' => true,
+                        ];
                     }
 
-                    $nominal_diskon = round(min($harga_varian, max(0.0, $potongan)));
-                    $harga_saat_beli = round(max(0.0, $harga_varian - $nominal_diskon));
-                    $voucher_dipakai = $voucher->id_voucher;
-                }
-
-                // Cek batas minimal gateway bila total tidak gratis (Rp 1 .. Rp 999)
-                if ($harga_saat_beli > 0 && $harga_saat_beli < $minGatewayAmount) {
-                    $sisaRp = number_format($harga_saat_beli, 0, ',', '.');
-                    $minGwRp = number_format($minGatewayAmount, 0, ',', '.');
-                    throw new \Exception(
-                        "Total tagihan setelah diskon sebesar Rp {$sisaRp} berada di bawah batas minimal pembayaran online (Rp {$minGwRp}). Silakan lepaskan voucher atau pilih varian lain."
-                    );
-                }
-
-                $reserved_expired_at = now()->addMinutes(15);
-
-                if ($stok) {
-                    $stok->update([
-                        'status' => \App\Enums\StokStatus::RESERVED,
-                        'reserved_at' => now(),
-                        'reserved_expired_at' => $reserved_expired_at,
-                    ]);
-                }
-
-                $pembelianData = [
-                    'order_id' => (string) \Illuminate\Support\Str::ulid(),
-                    'id_customer' => $id_customer,
-                    'id_varian' => $id_varian,
-                    'id_stok' => $stok?->id_stok,
-                    'harga_saat_beli' => $harga_saat_beli,
-                    'id_voucher_dipakai' => $voucher_dipakai,
-                    'nominal_diskon' => $nominal_diskon,
-                    'status' => \App\Enums\PembelianStatus::PENDING,
-                    'reserved_until' => $reserved_expired_at,
-                ];
-
-                if ($id_event_item !== null) {
-                    $pembelianData['id_event_item'] = $id_event_item;
-                    $pembelianData['harga_normal_sebelum_promo'] = $harga_normal_sebelum_promo;
-                    $pembelianData['potongan_event'] = $potongan_event;
-                }
-
-                $pembelian = \App\Models\Pembelian::create($pembelianData);
-
-                if ($stok) {
-                    $stok->update([
+                    return [
+                        'reused_pending' => false,
+                        'order_id' => $pembelian->order_id,
                         'id_pembelian' => $pembelian->id_pembelian,
-                    ]);
+                        'is_free' => false,
+                    ];
                 }
+            );
 
-                return $pembelian;
-            });
+            $res = $outcome['result'];
 
-            // Jika total Rp 0 (Voucher Diskon 100%), langsung proses selesai otomatis tanpa lewat payment gateway
-            if ((int) round((float) $pembelian->harga_saat_beli) <= 0) {
-                app(PaymentProcessingService::class)->markAsSuccess($pembelian, [
-                    'payment_type' => 'voucher_100',
-                    'payment_gateway' => 'voucher',
-                    'gross_amount' => 0,
-                    'transaction_id' => 'VOUCHER-' . $pembelian->order_id,
-                ]);
+            if (!empty($res['reused_pending'])) {
+                return redirect()->route('metode_pembayaran', $res['order_id'])
+                    ->with('error', 'Anda masih memiliki pesanan menunggu pembayaran untuk produk ini. Silakan selesaikan pembayaran atau batalkan terlebih dahulu.');
+            }
 
+            if (!empty($res['is_free'])) {
                 return redirect()->route('premium.riwayat')
                     ->with('success', 'Pesanan gratis (Voucher 100%) berhasil dikonfirmasi otomatis! Kredensial atau file digital Anda sudah tersedia.');
             }
 
-            return redirect()->route('metode_pembayaran', $pembelian->order_id);
+            return redirect()->route('metode_pembayaran', $res['order_id']);
         } catch (\App\Exceptions\StokHabisException $e) {
             return redirect()->back()->with('error', 'Maaf, stok untuk varian yang Anda pilih sedang habis.');
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', $e->getMessage());
+        } finally {
+            if ($customerLock) {
+                try {
+                    $customerLock->release();
+                } catch (\Throwable $e) {
+                }
+            }
         }
     }
 
@@ -556,7 +742,13 @@ class ProductController extends Controller
     // === 4. Customer Browsing (Daftar Toko & Katalog Scoped) ===
     public function daftar_toko()
     {
-        $shops = Toko::where('status', 'aktif')->where('is_banned', false)->paginate(12);
+        $page = max(1, (int) request()->query('page', 1));
+        $shops = app(\App\Services\AppCacheService::class)->remember(
+            \App\Services\AppCacheService::DOMAIN_SHOPS,
+            "daftar_toko:p{$page}",
+            300,
+            fn () => Toko::where('status', 'aktif')->where('is_banned', false)->paginate(12)
+        );
         return view('customer.daftar_toko', compact('shops'));
     }
 

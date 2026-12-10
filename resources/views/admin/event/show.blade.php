@@ -80,6 +80,37 @@
         </div>
     </div>
 
+    <!-- Panel Kontrol War Mode 12.12 -->
+    <div class="p-3 rounded-lg border mb-3 d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center" style="background: {{ $event->isInWarWindow() ? '#F5F3FF' : '#F8FAFC' }}; border-color: {{ $event->isInWarWindow() ? '#5417D7' : '#E5E7EB' }} !important; gap: 12px;">
+        <div>
+            <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+                <span class="font-weight-bold text-dark"><i class="bi bi-shield-lock-fill mr-1" style="color: #5417D7;" aria-hidden="true"></i> War Mode &amp; Mesin Atomic Gate</span>
+                @if($event->isInWarWindow())
+                    <span class="dash-badge dash-badge-success">WAR MODE AKTIF</span>
+                @else
+                    <span class="dash-badge" style="background: #E2E8F0; color: #334155;">Standby (Otomatis H-{{ $event->war_window_before_minutes ?? 10 }}m s/d H+{{ $event->war_window_after_minutes ?? 20 }}m)</span>
+                @endif
+                @if(!empty($warRedisActive))
+                    <span class="dash-badge dash-badge-info">Gate: Redis Lua (&lt;1ms)</span>
+                @else
+                    <span class="dash-badge dash-badge-warning">Gate: DB Atomic Fallback (Redis nonaktif)</span>
+                @endif
+            </div>
+            <div class="small text-muted mt-1">
+                Batas bayar item War berbayar: <strong>{{ $event->effectiveWarPaymentTtl() }} menit</strong> |
+                Saat War Mode aktif, polling non-esensial otomatis di-pause dan micro-cache halaman aktif 2-3 detik.
+            </div>
+        </div>
+        <div class="d-flex flex-wrap" style="gap: 8px;">
+            <form action="{{ route('admin.event.toggle_war_mode', $event->id_event) }}" method="POST">
+                @csrf
+                <button type="submit" class="btn font-weight-bold {{ $event->war_mode_enabled ? 'btn-outline-danger' : 'text-white' }}" style="min-height: 44px; border-radius: 10px; {{ $event->war_mode_enabled ? '' : 'background: #5417D7;' }}">
+                    {{ $event->war_mode_enabled ? 'Matikan War Mode Manual' : 'Aktifkan War Mode & Sync Pool' }}
+                </button>
+            </form>
+        </div>
+    </div>
+
     <!-- Panel Broadcast Notifikasi -->
     <div class="p-3 rounded-lg border d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center" style="background: #F8FAFC; gap: 12px;">
         <div>
@@ -184,12 +215,12 @@
                 </select>
             </div>
             <div class="col-6 col-lg-2 form-group mb-2 mb-lg-0">
-                <label for="add_harga_promo" class="small text-muted mb-1">Harga Promo (Rp)</label>
-                <input type="number" id="add_harga_promo" name="harga_promo" min="1000" step="500" class="form-control" placeholder="25000" style="min-height: 44px; border-radius: 10px;" required>
+                <label for="add_harga_promo" class="small text-muted mb-1">Harga Promo (Rp 0 / &ge;1000)</label>
+                <input type="number" id="add_harga_promo" name="harga_promo" min="0" step="100" class="form-control" placeholder="0 untuk Gratis" style="min-height: 44px; border-radius: 10px;" required>
             </div>
             <div class="col-6 col-lg-2 form-group mb-2 mb-lg-0">
                 <label for="add_kuota_promo" class="small text-muted mb-1">Kuota Slot</label>
-                <input type="number" id="add_kuota_promo" name="kuota_promo" min="1" value="20" class="form-control" style="min-height: 44px; border-radius: 10px;" required>
+                <input type="number" id="add_kuota_promo" name="kuota_promo" min="1" value="1" class="form-control" style="min-height: 44px; border-radius: 10px;" required>
             </div>
             <div class="col-6 col-lg-1 form-group mb-2 mb-lg-0">
                 <label for="add_max_cust" class="small text-muted mb-1">Maks/Akun</label>
@@ -199,6 +230,28 @@
                 <button type="submit" class="btn font-weight-bold text-white btn-block" style="min-height: 44px; border-radius: 10px; background: #5417D7;">
                     <i class="bi bi-plus-lg mr-1" aria-hidden="true"></i> Tambah
                 </button>
+            </div>
+        </div>
+        <div class="row mt-3 pt-2 border-top align-items-center">
+            <div class="col-12 col-md-4 mb-2 mb-md-0">
+                <div class="custom-control custom-checkbox">
+                    <input type="checkbox" class="custom-control-input" id="add_is_war_item" name="is_war_item" value="1" checked>
+                    <label class="custom-control-label small font-weight-bold text-dark" for="add_is_war_item">
+                        Aktifkan War Gate &amp; Anti-Bot (1-Klik + Blokir API)
+                    </label>
+                </div>
+            </div>
+            <div class="col-12 col-md-4 mb-2 mb-md-0">
+                <div class="custom-control custom-checkbox">
+                    <input type="checkbox" class="custom-control-input" id="add_war_lock_before_start" name="war_lock_before_start" value="1" checked>
+                    <label class="custom-control-label small font-weight-bold text-dark" for="add_war_lock_before_start">
+                        Kunci pembelian sebelum jam mulai (anti colong start)
+                    </label>
+                </div>
+            </div>
+            <div class="col-12 col-md-4 d-flex align-items-center" style="gap: 8px;">
+                <label for="add_war_ttl" class="small text-muted mb-0 text-nowrap">TTL Bayar War (menit):</label>
+                <input type="number" id="add_war_ttl" name="war_payment_ttl_minutes" min="1" max="60" placeholder="{{ $event->effectiveWarPaymentTtl() }}" class="form-control form-control-sm" style="max-width: 90px; min-height: 36px; border-radius: 8px;">
             </div>
         </div>
     </form>
@@ -219,12 +272,34 @@
                 @forelse($approvedItems as $item)
                 <tr>
                     <td>
-                        <div class="font-weight-bold text-dark">{{ $item->varianLayanan?->tipeLayanan?->produk?->nama_produk ?? '-' }}</div>
+                        <div class="font-weight-bold text-dark">
+                            {{ $item->varianLayanan?->tipeLayanan?->produk?->nama_produk ?? '-' }}
+                            @if($item->isWarProtected())
+                                <span class="dash-badge dash-badge-info ml-1">WAR GATE</span>
+                            @endif
+                            @if($item->isFreeDrop())
+                                <span class="dash-badge dash-badge-success ml-1">RP 0</span>
+                            @endif
+                        </div>
                         <small class="text-muted">{{ $item->varianLayanan?->tipeLayanan?->nama_tipe }} - {{ $item->varianLayanan?->nama_varian }} | {{ $item->toko?->nama_toko ?? '-' }}</small>
+                        @if($item->isWarProtected())
+                            <div class="small text-muted mt-1">
+                                TTL Bayar: <strong>{{ $item->effectivePaymentTtlMinutes() }}m</strong>
+                                @if(!empty($item->war_winner_display_name))
+                                    | Pemenang: <strong>{{ $item->war_winner_display_name }}</strong>
+                                    @if($item->war_elapsed_ms !== null)
+                                        ({{ round($item->war_elapsed_ms / 1000, 2) }}s)
+                                    @endif
+                                @endif
+                                @if(!empty($warSoldOutHits[$item->id_event_item]))
+                                    | Ditolak cepat (habis): <strong>{{ number_format($warSoldOutHits[$item->id_event_item]) }}</strong>
+                                @endif
+                            </div>
+                        @endif
                     </td>
                     <td class="text-nowrap text-muted" style="text-decoration: line-through;">Rp {{ number_format((float) $item->harga_normal_snapshot, 0, ',', '.') }}</td>
-                    <td class="text-nowrap font-weight-bold" style="color: #4312AD;">
-                        Rp {{ number_format((float) $item->harga_promo, 0, ',', '.') }}
+                    <td class="text-nowrap font-weight-bold" style="color: {{ $item->isFreeDrop() ? '#15803D' : '#4312AD' }};">
+                        {{ $item->isFreeDrop() ? 'GRATIS (Rp 0)' : 'Rp ' . number_format((float) $item->harga_promo, 0, ',', '.') }}
                         <span class="dash-badge dash-badge-danger ml-1">-{{ $item->discountPercent() }}%</span>
                     </td>
                     <td class="small">
@@ -232,15 +307,23 @@
                     </td>
                     <td class="small">Maks. {{ $item->max_per_customer }}x</td>
                     <td class="text-center">
-                        @if($item->kuota_terpakai === 0 && $item->kuota_direservasi === 0)
-                            <form action="{{ route('admin.event.items.destroy', [$event->id_event, $item->id_event_item]) }}" method="POST" onsubmit="return confirm('Hapus item ini dari Event?');">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-outline-danger font-weight-bold" style="min-height: 36px;">Hapus</button>
-                            </form>
-                        @else
-                            <span class="small text-muted">Terkunci (ada transaksi)</span>
-                        @endif
+                        <div class="d-flex flex-column align-items-center" style="gap: 6px;">
+                            @if($item->isWarProtected())
+                                <form action="{{ route('admin.event.items.sync_war_pool', [$event->id_event, $item->id_event_item]) }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-outline-primary font-weight-bold" style="min-height: 36px;">Sync Pool</button>
+                                </form>
+                            @endif
+                            @if($item->kuota_terpakai === 0 && $item->kuota_direservasi === 0)
+                                <form action="{{ route('admin.event.items.destroy', [$event->id_event, $item->id_event_item]) }}" method="POST" onsubmit="return confirm('Hapus item ini dari Event?');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-outline-danger font-weight-bold" style="min-height: 36px;">Hapus</button>
+                                </form>
+                            @else
+                                <span class="small text-muted">Terkunci (ada transaksi)</span>
+                            @endif
+                        </div>
                     </td>
                 </tr>
                 @empty
@@ -350,4 +433,57 @@
         </table>
     </div>
 </div>
+
+<!-- SEKSI 4: AUDIT LOG KLAIM WAR (PRESISI MILIDETIK) -->
+@if(isset($warAttempts) && $warAttempts->isNotEmpty())
+<div class="dash-card mt-4">
+    <h2 class="h5 font-weight-bold text-dark pb-2 mb-3 border-bottom">
+        Audit Log Klaim War (Pemenang, Reservasi &amp; Deteksi Bot)
+    </h2>
+    <div class="dash-table-wrapper">
+        <table class="dash-table">
+            <thead>
+                <tr>
+                    <th>Waktu</th>
+                    <th>Peserta</th>
+                    <th>Item War</th>
+                    <th>Status</th>
+                    <th>Kecepatan</th>
+                    <th>IP / Order</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($warAttempts as $att)
+                <tr>
+                    <td class="small text-nowrap">{{ $att->created_at?->format('d M Y H:i:s') }}</td>
+                    <td class="small">
+                        <strong>{{ $att->user?->name ?? 'User #' . $att->user_id }}</strong>
+                        <div class="text-muted">{{ $att->user?->email ?? '' }}</div>
+                    </td>
+                    <td class="small">{{ $att->eventItem?->varianLayanan?->tipeLayanan?->produk?->nama_produk ?? ('Item #' . $att->id_event_item) }}</td>
+                    <td>
+                        @if($att->status === 'won')
+                            <span class="dash-badge dash-badge-success">MENANG RP 0</span>
+                        @elseif($att->status === 'reserved')
+                            <span class="dash-badge dash-badge-info">RESERVASI BAYAR</span>
+                        @elseif($att->status === 'rejected_bot')
+                            <span class="dash-badge dash-badge-danger">DITOLAK (BOT/TOKEN)</span>
+                        @else
+                            <span class="dash-badge dash-badge-warning">{{ strtoupper($att->status) }}</span>
+                        @endif
+                    </td>
+                    <td class="small text-nowrap">{{ $att->elapsed_ms !== null ? (number_format($att->elapsed_ms) . ' ms') : '-' }}</td>
+                    <td class="small text-nowrap">
+                        <code>{{ $att->ip_address ?? '-' }}</code>
+                        @if($att->pembelian)
+                            <div class="text-muted">{{ $att->pembelian->order_id }}</div>
+                        @endif
+                    </td>
+                </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+</div>
+@endif
 @endsection

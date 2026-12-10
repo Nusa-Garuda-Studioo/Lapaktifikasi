@@ -8,11 +8,14 @@ use App\Models\EventPromo;
 use App\Models\Pembelian;
 use App\Models\VarianLayanan;
 use App\Models\Voucher;
+use App\Models\WarDropAttempt;
 use App\Services\EventBroadcastService;
 use App\Services\EventPromoService;
+use App\Services\WarDropService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class AdminEventController extends Controller
@@ -67,6 +70,9 @@ class AdminEventController extends Controller
             'selesai_pada' => 'required|date|after:mulai_pada',
             'priority' => 'nullable|integer|min:1|max:999',
             'default_max_per_customer' => 'nullable|integer|min:1|max:20',
+            'war_window_before_minutes' => 'nullable|integer|min:0|max:120',
+            'war_window_after_minutes' => 'nullable|integer|min:0|max:240',
+            'war_payment_ttl_minutes' => 'nullable|integer|min:1|max:60',
             'banner_image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:3072',
         ], [
             'nama_event.required' => 'Nama event wajib diisi.',
@@ -94,7 +100,7 @@ class AdminEventController extends Controller
             $bannerPath = 'assets/img/events/' . $filename;
         }
 
-        $event = EventPromo::create([
+        $createPayload = [
             'nama_event' => trim($validated['nama_event']),
             'slug' => EventPromo::generateUniqueSlug($validated['nama_event']),
             'tipe_event' => $validated['tipe_event'],
@@ -110,7 +116,16 @@ class AdminEventController extends Controller
             'allow_voucher_stacking' => $request->boolean('allow_voucher_stacking', false),
             'default_max_per_customer' => (int) ($validated['default_max_per_customer'] ?? 1),
             'created_by' => Auth::id(),
-        ]);
+        ];
+
+        if (Schema::hasColumn('tbl_event_promo', 'war_mode_enabled')) {
+            $createPayload['war_mode_enabled'] = $request->boolean('war_mode_enabled', false);
+            $createPayload['war_window_before_minutes'] = (int) ($validated['war_window_before_minutes'] ?? 10);
+            $createPayload['war_window_after_minutes'] = (int) ($validated['war_window_after_minutes'] ?? 20);
+            $createPayload['war_payment_ttl_minutes'] = (int) ($validated['war_payment_ttl_minutes'] ?? 5);
+        }
+
+        $event = EventPromo::create($createPayload);
 
         return redirect()->route('admin.event.show', $event->id_event)
             ->with('success', "Event '{$event->nama_event}' berhasil dibuat. Silakan tambahkan produk Flash Sale atau Voucher Drop.");
@@ -163,6 +178,24 @@ class AdminEventController extends Controller
             'total_discount' => (float) Pembelian::whereIn('id_event_item', $itemIds)->where('status', PembelianStatus::SUCCESS)->sum('potongan_event'),
         ];
 
+        $warAttempts = collect();
+        $warSoldOutHits = [];
+        $warService = app(WarDropService::class);
+        if ($warService->hasAttemptTable() && $itemIds->isNotEmpty()) {
+            $warAttempts = WarDropAttempt::with(['user', 'eventItem.varianLayanan.tipeLayanan.produk', 'pembelian'])
+                ->whereIn('id_event_item', $itemIds)
+                ->whereIn('status', ['won', 'reserved', 'rejected_bot', 'failed_db'])
+                ->orderByDesc('created_at')
+                ->limit(50)
+                ->get();
+        }
+        foreach ($approvedItems as $it) {
+            if ($it->isWarProtected()) {
+                $warSoldOutHits[$it->id_event_item] = $warService->getSoldOutHitCount($it->id_event_item);
+            }
+        }
+        $warRedisActive = $warService->canUseRedis();
+
         return view('admin.event.show', compact(
             'event',
             'approvedItems',
@@ -170,7 +203,10 @@ class AdminEventController extends Controller
             'rejectedItems',
             'vouchers',
             'availableVariants',
-            'stats'
+            'stats',
+            'warAttempts',
+            'warSoldOutHits',
+            'warRedisActive'
         ));
     }
 
@@ -199,6 +235,9 @@ class AdminEventController extends Controller
             'selesai_pada' => 'required|date|after:mulai_pada',
             'priority' => 'nullable|integer|min:1|max:999',
             'default_max_per_customer' => 'nullable|integer|min:1|max:20',
+            'war_window_before_minutes' => 'nullable|integer|min:0|max:120',
+            'war_window_after_minutes' => 'nullable|integer|min:0|max:240',
+            'war_payment_ttl_minutes' => 'nullable|integer|min:1|max:60',
             'banner_image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:3072',
         ]);
 
@@ -234,6 +273,12 @@ class AdminEventController extends Controller
         $event->priority = (int) ($validated['priority'] ?? 20);
         $event->allow_voucher_stacking = $request->boolean('allow_voucher_stacking');
         $event->default_max_per_customer = (int) ($validated['default_max_per_customer'] ?? 1);
+        if (Schema::hasColumn('tbl_event_promo', 'war_mode_enabled')) {
+            $event->war_mode_enabled = $request->boolean('war_mode_enabled');
+            $event->war_window_before_minutes = (int) ($request->input('war_window_before_minutes', $event->war_window_before_minutes ?? 10));
+            $event->war_window_after_minutes = (int) ($request->input('war_window_after_minutes', $event->war_window_after_minutes ?? 20));
+            $event->war_payment_ttl_minutes = max(1, min(60, (int) ($request->input('war_payment_ttl_minutes', $event->war_payment_ttl_minutes ?? 5))));
+        }
         $event->save();
 
         return redirect()->route('admin.event.show', $event->id_event)
@@ -280,13 +325,21 @@ class AdminEventController extends Controller
 
         $validated = $request->validate([
             'id_varian' => 'required|exists:tbl_varian_layanan,id_varian',
-            'harga_promo' => 'required|numeric|min:1000',
+            'harga_promo' => 'required|numeric|min:0',
             'kuota_promo' => 'required|integer|min:1|max:10000',
             'max_per_customer' => 'nullable|integer|min:1|max:20',
             'urutan' => 'nullable|integer|min:0|max:999',
+            'war_payment_ttl_minutes' => 'nullable|integer|min:1|max:60',
         ], [
-            'harga_promo.min' => 'Harga promo minimal Rp 1.000 agar dapat diproses gateway pembayaran.',
+            'harga_promo.min' => 'Harga promo minimal Rp 0 (Gratis 100%) atau Rp 1.000 ke atas.',
         ]);
+
+        $hargaPromoVal = round((float) $validated['harga_promo']);
+        if ($hargaPromoVal > 0 && $hargaPromoVal < 1000) {
+            return redirect()->back()
+                ->with('error', 'Harga promo harus Rp 0 (Main Prize Gratis 100%) atau minimal Rp 1.000 agar dapat diproses gateway pembayaran.')
+                ->withInput();
+        }
 
         $varian = VarianLayanan::with('tipeLayanan.produk.toko')->findOrFail($validated['id_varian']);
         $produk = $varian->tipeLayanan?->produk;
@@ -295,7 +348,7 @@ class AdminEventController extends Controller
             return redirect()->back()->with('error', 'Data produk atau toko untuk varian ini tidak lengkap.');
         }
 
-        if ((float) $validated['harga_promo'] >= (float) $varian->harga) {
+        if ($hargaPromoVal >= (float) $varian->harga) {
             return redirect()->back()
                 ->with('error', 'Harga promo harus lebih rendah daripada harga normal (Rp ' . number_format((float) $varian->harga, 0, ',', '.') . ').')
                 ->withInput();
@@ -309,30 +362,55 @@ class AdminEventController extends Controller
             return redirect()->back()->with('error', 'Varian ini sudah terdaftar di dalam event ini.');
         }
 
-        EventItem::create([
+        $isWarItem = $request->boolean('is_war_item', $hargaPromoVal <= 0);
+        $itemPayload = [
             'id_event' => $event->id_event,
             'id_varian' => $varian->id_varian,
             'id_toko' => $produk->id_toko,
             'harga_normal_snapshot' => (float) $varian->harga,
-            'harga_promo' => round((float) $validated['harga_promo']),
+            'harga_promo' => $hargaPromoVal,
             'kuota_promo' => (int) $validated['kuota_promo'],
             'max_per_customer' => (int) ($validated['max_per_customer'] ?? $event->default_max_per_customer ?? 1),
             'status' => 'approved',
             'submitted_by' => Auth::id(),
             'urutan' => (int) ($validated['urutan'] ?? 0),
-        ]);
+        ];
+
+        if (Schema::hasColumn('tbl_event_item', 'is_war_item')) {
+            $itemPayload['is_war_item'] = $isWarItem;
+            $itemPayload['war_lock_before_start'] = $request->boolean('war_lock_before_start', true);
+            $itemPayload['war_payment_ttl_minutes'] = !empty($validated['war_payment_ttl_minutes'])
+                ? (int) $validated['war_payment_ttl_minutes']
+                : null;
+        }
+
+        $createdItem = EventItem::create($itemPayload);
+        if ($isWarItem) {
+            app(WarDropService::class)->syncPool($createdItem);
+        }
 
         return redirect()->route('admin.event.show', $event->id_event)
-            ->with('success', "Varian '{$produk->nama_produk} - {$varian->nama_varian}' berhasil ditambahkan ke Flash Sale Event.");
+            ->with('success', "Varian '{$produk->nama_produk} - {$varian->nama_varian}' berhasil ditambahkan ke Event.");
     }
 
     public function approveItem($id, $itemId)
     {
-        $item = EventItem::where('id_event', $id)->where('id_event_item', $itemId)->firstOrFail();
-        $item->update([
-            'status' => 'approved',
-            'rejection_reason' => null,
-        ]);
+        $approved = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $itemId) {
+            $item = EventItem::where('id_event', $id)->where('id_event_item', $itemId)->lockForUpdate()->first();
+            if (!$item) {
+                return false;
+            }
+            $item->update([
+                'status' => 'approved',
+                'rejection_reason' => null,
+            ]);
+            return true;
+        });
+
+        if (!$approved) {
+            return redirect()->route('admin.event.show', $id)
+                ->with('error', 'Pengajuan tidak ditemukan atau baru saja dibatalkan oleh Seller.');
+        }
 
         return redirect()->route('admin.event.show', $id)
             ->with('success', 'Pengajuan produk Seller berhasil disetujui untuk tayang pada Event.');
@@ -346,11 +424,22 @@ class AdminEventController extends Controller
             'rejection_reason.required' => 'Alasan penolakan wajib diisi agar Seller dapat memperbaikinya.',
         ]);
 
-        $item = EventItem::where('id_event', $id)->where('id_event_item', $itemId)->firstOrFail();
-        $item->update([
-            'status' => 'rejected',
-            'rejection_reason' => trim($request->rejection_reason),
-        ]);
+        $rejected = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $itemId, $request) {
+            $item = EventItem::where('id_event', $id)->where('id_event_item', $itemId)->lockForUpdate()->first();
+            if (!$item) {
+                return false;
+            }
+            $item->update([
+                'status' => 'rejected',
+                'rejection_reason' => trim($request->rejection_reason),
+            ]);
+            return true;
+        });
+
+        if (!$rejected) {
+            return redirect()->route('admin.event.show', $id)
+                ->with('error', 'Pengajuan tidak ditemukan atau sudah dibatalkan oleh Seller.');
+        }
 
         return redirect()->route('admin.event.show', $id)
             ->with('success', 'Pengajuan produk Seller telah ditolak beserta alasannya.');
@@ -358,17 +447,25 @@ class AdminEventController extends Controller
 
     public function destroyItem($id, $itemId)
     {
-        $item = EventItem::where('id_event', $id)->where('id_event_item', $itemId)->firstOrFail();
+        $res = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $itemId) {
+            $item = EventItem::where('id_event', $id)->where('id_event_item', $itemId)->lockForUpdate()->first();
+            if (!$item) {
+                return ['ok' => true, 'message' => 'Item Flash Sale sudah dihapus.'];
+            }
 
-        if ((int) $item->kuota_terpakai > 0 || (int) $item->kuota_direservasi > 0) {
-            return redirect()->back()
-                ->with('error', 'Item tidak dapat dihapus karena sudah memiliki transaksi berjalan atau selesai.');
+            if ((int) $item->kuota_terpakai > 0 || (int) $item->kuota_direservasi > 0) {
+                return ['ok' => false, 'message' => 'Item tidak dapat dihapus karena sudah memiliki transaksi berjalan atau selesai.'];
+            }
+
+            $item->delete();
+            return ['ok' => true, 'message' => 'Item Flash Sale berhasil dihapus dari event.'];
+        });
+
+        if (!$res['ok']) {
+            return redirect()->back()->with('error', $res['message']);
         }
 
-        $item->delete();
-
-        return redirect()->route('admin.event.show', $id)
-            ->with('success', 'Item Flash Sale berhasil dihapus dari event.');
+        return redirect()->route('admin.event.show', $id)->with('success', $res['message']);
     }
 
     public function storeVoucher(Request $request, $id)
@@ -414,9 +511,54 @@ class AdminEventController extends Controller
             ->with('success', 'Voucher Drop Event berhasil dibuat dan ditautkan.');
     }
 
+    public function toggleWarMode($id)
+    {
+        $event = EventPromo::findOrFail($id);
+        if (!Schema::hasColumn('tbl_event_promo', 'war_mode_enabled')) {
+            return redirect()->back()->with('error', 'Kolom War Mode belum termigrasi. Jalankan php artisan migrate terlebih dahulu.');
+        }
+
+        $event->war_mode_enabled = !$event->war_mode_enabled;
+        $event->save();
+
+        $warService = app(WarDropService::class);
+        $warService->forgetEventStatusCache($event);
+
+        // Saat War Mode dinyalakan, sinkronkan semua item War agar Redis pool siap sebelum 12:12
+        if ($event->war_mode_enabled) {
+            foreach ($event->approvedItems()->get() as $item) {
+                if ($item->isWarProtected()) {
+                    $warService->syncPool($item);
+                }
+            }
+        }
+
+        $label = $event->war_mode_enabled ? 'DIAKTIFKAN (Polling non-esensial di-pause, micro-cache aktif)' : 'DINONAKTIFKAN (kembali ke mode otomatis jendela H-10m/H+20m)';
+        return redirect()->back()->with('success', "War Mode untuk '{$event->nama_event}' berhasil {$label}.");
+    }
+
+    public function syncWarPool($id, $itemId)
+    {
+        $item = EventItem::with('event')
+            ->where('id_event', $id)
+            ->where('id_event_item', $itemId)
+            ->firstOrFail();
+
+        $remaining = app(WarDropService::class)->syncPool($item);
+
+        return redirect()->route('admin.event.show', $id)
+            ->with('success', "War Pool item #{$item->id_event_item} berhasil disinkronkan. Sisa slot siap war: {$remaining} / {$item->kuota_promo}.");
+    }
+
     public function broadcast(Request $request, $id)
     {
         $event = EventPromo::findOrFail($id);
+        $idempotency = app(\App\Services\IdempotencyService::class);
+        if (!$idempotency->acquireActionGuard('event_broadcast', (string) $event->id_event, 60)) {
+            return redirect()->route('admin.event.show', $event->id_event)
+                ->with('info', 'Broadcast event sedang berjalan atau baru saja dikirim dalam 60 detik terakhir.');
+        }
+
         $includeAll = $request->boolean('all_subscribers', false);
 
         $summary = $this->broadcastService->broadcastEventStart($event, $includeAll);

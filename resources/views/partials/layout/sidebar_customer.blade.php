@@ -56,6 +56,7 @@
                         <a href="{{ route('premium.riwayat') }}">
                             <i class="bi bi-receipt text-base" aria-hidden="true"></i>
                             <span>Riwayat Pembelian</span>
+                            <span class="lp-live-badge lp-live-badge--warning is-empty" data-live-badge="customer_pending_orders" title="Pesanan menunggu pembayaran">0</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item @if(Request::path() == 'premium/member') active @endif">
@@ -74,6 +75,7 @@
                         <a href="{{ route('customer.laporan') }}">
                             <i class="bi bi-chat-left-text text-base" aria-hidden="true"></i>
                             <span>Laporan Masalah</span>
+                            <span class="lp-live-badge is-empty" data-live-badge="customer_laporan" title="Tiket laporan aktif">0</span>
                         </a>
                     </li>
                 </ul>

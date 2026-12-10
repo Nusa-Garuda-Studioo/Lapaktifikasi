@@ -696,24 +696,45 @@
 
 <script>
     function viewCredentials(id) {
-        fetch("{{ url('premium/stok/detail') }}/" + id)
-            .then(response => response.json())
-            .then(data => {
-                document.getElementById('detail-email').value = data.email_username;
-                document.getElementById('detail-password').value = data.password;
-                document.getElementById('detail-catatan').value = data.catatan ? data.catatan : '-';
-                if (typeof jQuery !== 'undefined') {
-                    jQuery('#detailStokModal').modal('show');
-                }
-            })
-            .catch(() => {
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire({ title: "Error", text: "Gagal memproses detail kredensial.", icon: "error" });
-                } else {
-                    alert("Gagal memproses detail kredensial.");
-                }
-            });
+        const runFn = window.LpGuard ? window.LpGuard.runLocked : function (_, __, fn) { return fn(); };
+        runFn('admin_stok_decrypt_' + id, {}, async function () {
+            const response = await fetch("{{ url('premium/stok/detail') }}/" + id, { headers: { 'Accept': 'application/json' } });
+            const data = await response.json();
+            document.getElementById('detail-email').value = data.email_username;
+            document.getElementById('detail-password').value = data.password;
+            document.getElementById('detail-catatan').value = data.catatan ? data.catatan : '-';
+            if (typeof jQuery !== 'undefined') {
+                jQuery('#detailStokModal').modal('show');
+            }
+        }).catch(() => {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({ title: 'Error', text: 'Gagal memuat detail stok.', icon: 'error' });
+            }
+        });
     }
+
+    // Live polling perubahan status stok (Tersedia -> Reserved -> Terjual) tanpa refresh
+    document.addEventListener('DOMContentLoaded', function () {
+        if (!window.LpLive) return;
+        let lastInvHash = null;
+        window.LpLive.poll({
+            id: 'inventaris_stok_live',
+            url: @json(route('live.inventaris')),
+            intervalMs: 12000,
+            maxIntervalMs: 30000,
+            pauseWhenModalOpen: true,
+            pauseWhenTyping: true,
+            onData: function (data) {
+                if (!data || lastInvHash === data.hash) return false;
+                const isFirst = lastInvHash === null;
+                lastInvHash = data.hash;
+                if (!isFirst) {
+                    window.LpLive.toast('Status stok inventaris baru saja berubah karena transaksi pembeli.', 'info');
+                }
+                return !isFirst;
+            }
+        });
+    });
 
     function copyToClipboard(id) {
         const copyText = document.getElementById(id);

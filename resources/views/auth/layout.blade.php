@@ -574,6 +574,7 @@
             });
         }
     </script>
+    <script src="{{ asset('js/lp-guard.js') }}?v={{ file_exists(public_path('js/lp-guard.js')) ? filemtime(public_path('js/lp-guard.js')) : 1 }}"></script>
 </body>
 
 </html>

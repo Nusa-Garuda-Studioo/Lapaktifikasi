@@ -69,7 +69,7 @@ class EventPromoService
             return $resolver();
         }
 
-        return Cache::remember('event_promo_featured_banner', 60, $resolver);
+        return app(AppCacheService::class)->remember(AppCacheService::DOMAIN_EVENTS, 'featured_banner', 60, $resolver);
     }
 
     /**
@@ -84,41 +84,56 @@ class EventPromoService
             return [];
         }
 
-        $now = now();
-        $query = EventItem::with('event')
-            ->where('status', 'approved')
-            ->whereRaw('(kuota_terpakai + kuota_direservasi) < kuota_promo')
-            ->whereHas('event', function ($q) use ($now) {
-                $q->where('is_active', true)
-                    ->where('mulai_pada', '<=', $now)
-                    ->where('selesai_pada', '>=', $now);
-            });
+        $resolver = function (): array {
+            $now = now();
+            $items = EventItem::with('event')
+                ->where('status', 'approved')
+                ->whereRaw('(kuota_terpakai + kuota_direservasi) < kuota_promo')
+                ->whereHas('event', function ($q) use ($now) {
+                    $q->where('is_active', true)
+                        ->where('mulai_pada', '<=', $now)
+                        ->where('selesai_pada', '>=', $now);
+                })
+                ->get();
 
-        if (!empty($variantIds)) {
-            $query->whereIn('id_varian', $variantIds);
-        }
+            // Jika 1 varian ikut lebih dari 1 event live bersamaan, pilih priority tertinggi lalu harga termurah
+            $map = [];
+            foreach ($items as $item) {
+                $vid = (int) $item->id_varian;
+                if (!isset($map[$vid])) {
+                    $map[$vid] = $item;
+                    continue;
+                }
 
-        $items = $query->get();
+                $existing = $map[$vid];
+                $newPriority = (int) ($item->event?->priority ?? 0);
+                $oldPriority = (int) ($existing->event?->priority ?? 0);
 
-        // Jika 1 varian ikut lebih dari 1 event live bersamaan, pilih priority tertinggi lalu harga termurah
-        $map = [];
-        foreach ($items as $item) {
-            $vid = (int) $item->id_varian;
-            if (!isset($map[$vid])) {
-                $map[$vid] = $item;
-                continue;
+                if ($newPriority > $oldPriority || ($newPriority === $oldPriority && (float) $item->harga_promo < (float) $existing->harga_promo)) {
+                    $map[$vid] = $item;
+                }
             }
 
-            $existing = $map[$vid];
-            $newPriority = (int) ($item->event?->priority ?? 0);
-            $oldPriority = (int) ($existing->event?->priority ?? 0);
+            return $map;
+        };
 
-            if ($newPriority > $oldPriority || ($newPriority === $oldPriority && (float) $item->harga_promo < (float) $existing->harga_promo)) {
-                $map[$vid] = $item;
+        $fullMap = app()->runningUnitTests()
+            ? $resolver()
+            : app(AppCacheService::class)->remember(AppCacheService::DOMAIN_EVENTS, 'active_variant_promo_map', 30, $resolver);
+
+        if (empty($variantIds)) {
+            return $fullMap;
+        }
+
+        $filtered = [];
+        foreach ($variantIds as $vid) {
+            $intId = (int) $vid;
+            if (isset($fullMap[$intId])) {
+                $filtered[$intId] = $fullMap[$intId];
             }
         }
 
-        return $map;
+        return $filtered;
     }
 
     /**
@@ -223,7 +238,7 @@ class EventPromoService
      * Pindahkan kuota dari direservasi -> terpakai saat pembayaran lunas (SUCCESS).
      * Dipanggil di dalam DB::transaction PaymentProcessingService::markAsSuccess().
      */
-    public function commitQuota(Pembelian $pembelian): void
+    public function commitQuota(Pembelian $pembelian, bool $wasPending = true): void
     {
         if (empty($pembelian->id_event_item) || !$this->hasEventTables()) {
             return;
@@ -237,7 +252,8 @@ class EventPromoService
             return;
         }
 
-        if ((int) $item->kuota_direservasi > 0) {
+        // Hanya kurangi kuota_direservasi jika pesanan sebelumnya masih PENDING (belum di-release saat EXPIRED/CANCELLED)
+        if ($wasPending && (int) $item->kuota_direservasi > 0) {
             $item->decrement('kuota_direservasi');
         }
         $item->increment('kuota_terpakai');
@@ -263,6 +279,14 @@ class EventPromoService
 
         if ((int) $item->kuota_direservasi > 0) {
             $item->decrement('kuota_direservasi');
+        }
+
+        // Kembalikan juga slot ke War Pool (Redis/fast-cache) agar kuota yang gagal bayar langsung terbuka lagi
+        try {
+            $userId = $pembelian->customer?->user_id;
+            app(WarDropService::class)->releaseSlot($item, $userId ? (int) $userId : null, false);
+        } catch (\Throwable $e) {
+            // non-blocking
         }
     }
 

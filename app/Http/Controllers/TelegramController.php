@@ -113,5 +113,27 @@ class TelegramController extends Controller
 
         return redirect()->back()->with('success', 'Preferensi saluran notifikasi berhasil disimpan.');
     }
+
+    /**
+     * Endpoint live-polling ringan untuk mendeteksi status penautan Telegram tanpa refresh halaman.
+     */
+    public function linkStatus(Request $request): JsonResponse
+    {
+        $user = Auth::user();
+        if (!$user) {
+            return response()->json(['error' => 'Unauthenticated'], 401);
+        }
+
+        $fresh = $user->fresh();
+        $isLinked = !empty($fresh->telegram_chat_id);
+        $isBlocked = !is_null($fresh->telegram_blocked_at);
+
+        return response()->json([
+            'linked' => $isLinked && !$isBlocked,
+            'blocked' => $isBlocked,
+            'username' => $fresh->telegram_username,
+            'linked_at' => $fresh->telegram_linked_at?->format('d M Y, H:i'),
+        ]);
+    }
 }
 

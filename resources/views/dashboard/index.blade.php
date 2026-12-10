@@ -115,4 +115,43 @@
         </x-card>
     @endif
 
+@push('scripts')
+@if(Auth::user()->role_id == 1)
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (!window.LpLive) return;
+    let lastAdminHash = null;
+    let prevOrders = {{ (int) ($total_order_hari_ini ?? 0) }};
+
+    window.LpLive.poll({
+        id: 'admin_dashboard_live',
+        url: @json(route('live.admin.dashboard')),
+        intervalMs: 12000,
+        maxIntervalMs: 30000,
+        pauseWhenModalOpen: true,
+        pauseWhenTyping: true,
+        onData: function (data) {
+            if (!data || lastAdminHash === data.hash) return false;
+            const isFirst = lastAdminHash === null;
+            lastAdminHash = data.hash;
+
+            const cards = document.querySelectorAll('.dash-stat-value, .stat-card-value, h3.font-display');
+            if (cards.length >= 3) {
+                cards[0].textContent = String(data.order_hari_ini);
+                cards[1].textContent = window.LpLive.formatRupiah(data.penjualan_hari_ini);
+                cards[2].textContent = String(data.terjual_hari_ini);
+            }
+
+            if (!isFirst && data.order_hari_ini > prevOrders) {
+                window.LpLive.toast('Ada order baru masuk hari ini (' + data.order_hari_ini + ' total).', 'info');
+            }
+            prevOrders = data.order_hari_ini;
+            return !isFirst;
+        }
+    });
+});
+</script>
+@endif
+@endpush
+
 @endsection

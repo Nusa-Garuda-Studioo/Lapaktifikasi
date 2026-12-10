@@ -26,37 +26,46 @@ class EventController extends ApiController
             ], 'Daftar event promo berhasil diambil');
         }
 
-        $featured = $this->eventService->getFeaturedBannerEvent();
-        $events = EventPromo::visiblePublic()
-            ->withCount(['approvedItems', 'vouchers', 'reminders'])
-            ->orderByDesc('priority')
-            ->orderBy('mulai_pada', 'asc')
-            ->get();
+        $payload = app(\App\Services\AppCacheService::class)->remember(
+            \App\Services\AppCacheService::DOMAIN_EVENTS,
+            'api_events_index',
+            60,
+            function () {
+                $featured = $this->eventService->getFeaturedBannerEvent();
+                $events = EventPromo::visiblePublic()
+                    ->withCount(['approvedItems', 'vouchers', 'reminders'])
+                    ->orderByDesc('priority')
+                    ->orderBy('mulai_pada', 'asc')
+                    ->get();
 
-        $serialize = fn (EventPromo $e) => [
-            'id_event' => $e->id_event,
-            'nama_event' => $e->nama_event,
-            'slug' => $e->slug,
-            'tipe_event' => $e->tipe_event,
-            'tipe_label' => $e->tipeLabel(),
-            'tagline' => $e->tagline,
-            'banner_url' => $e->banner_image ? asset($e->banner_image) : null,
-            'accent_color' => $e->accent_color ?: '#5417D7',
-            'phase' => $e->phase(),
-            'teaser_mulai_pada' => $e->teaser_mulai_pada?->toIso8601String(),
-            'mulai_pada' => $e->mulai_pada?->toIso8601String(),
-            'selesai_pada' => $e->selesai_pada?->toIso8601String(),
-            'allow_voucher_stacking' => (bool) $e->allow_voucher_stacking,
-            'approved_items_count' => (int) ($e->approved_items_count ?? 0),
-            'vouchers_count' => (int) ($e->vouchers_count ?? 0),
-            'reminders_count' => (int) ($e->reminders_count ?? 0),
-        ];
+                $serialize = fn (EventPromo $e) => [
+                    'id_event' => $e->id_event,
+                    'nama_event' => $e->nama_event,
+                    'slug' => $e->slug,
+                    'tipe_event' => $e->tipe_event,
+                    'tipe_label' => $e->tipeLabel(),
+                    'tagline' => $e->tagline,
+                    'banner_url' => $e->banner_image ? asset($e->banner_image) : null,
+                    'accent_color' => $e->accent_color ?: '#5417D7',
+                    'phase' => $e->phase(),
+                    'teaser_mulai_pada' => $e->teaser_mulai_pada?->toIso8601String(),
+                    'mulai_pada' => $e->mulai_pada?->toIso8601String(),
+                    'selesai_pada' => $e->selesai_pada?->toIso8601String(),
+                    'allow_voucher_stacking' => (bool) $e->allow_voucher_stacking,
+                    'approved_items_count' => (int) ($e->approved_items_count ?? 0),
+                    'vouchers_count' => (int) ($e->vouchers_count ?? 0),
+                    'reminders_count' => (int) ($e->reminders_count ?? 0),
+                ];
 
-        return $this->sendResponse([
-            'featured_event' => $featured ? $serialize($featured) : null,
-            'live_events' => $events->filter(fn (EventPromo $e) => $e->isLive())->values()->map($serialize),
-            'upcoming_events' => $events->filter(fn (EventPromo $e) => $e->isTeaser())->values()->map($serialize),
-        ], 'Daftar event promo berhasil diambil');
+                return [
+                    'featured_event' => $featured ? $serialize($featured) : null,
+                    'live_events' => $events->filter(fn (EventPromo $e) => $e->isLive())->values()->map($serialize)->all(),
+                    'upcoming_events' => $events->filter(fn (EventPromo $e) => $e->isTeaser())->values()->map($serialize)->all(),
+                ];
+            }
+        );
+
+        return $this->sendResponse($payload, 'Daftar event promo berhasil diambil');
     }
 
     public function show(Request $request, string $slug)

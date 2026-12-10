@@ -30,6 +30,8 @@ class AdminVoucherController extends Controller
 
     public function store(Request $request)
     {
+        $request->merge(['kode' => strtoupper(trim((string) $request->input('kode', '')))]);
+
         $request->validate([
             'kode' => 'required|string|max:50|unique:tbl_voucher,kode',
             'tipe_diskon' => 'required|in:persen,nominal',
@@ -43,21 +45,29 @@ class AdminVoucherController extends Controller
             'id_toko' => 'nullable|required_if:scope,toko_spesifik|exists:tbl_toko,id_toko',
         ]);
 
-        Voucher::create([
-            'kode' => strtoupper(trim($request->kode)),
-            'tipe_diskon' => $request->tipe_diskon,
-            'nilai_diskon' => $request->nilai_diskon,
-            'maksimal_potongan' => $request->tipe_diskon === 'persen' ? $request->maksimal_potongan : null,
-            'minimal_transaksi' => $request->minimal_transaksi ?? 0,
-            'kuota_total' => $request->kuota_total,
-            'kuota_terpakai' => 0,
-            'berlaku_dari' => $request->berlaku_dari,
-            'berlaku_sampai' => $request->berlaku_sampai,
-            'scope' => $request->scope,
-            'id_toko' => $request->scope === 'toko_spesifik' ? $request->id_toko : null,
-            'dibuat_oleh' => auth()->id(),
-            'is_active' => true,
-        ]);
+        if ($request->tipe_diskon === 'persen' && (float) $request->nilai_diskon > 100) {
+            return redirect()->back()->with('error', 'Diskon persentase maksimal 100%.')->withInput();
+        }
+
+        try {
+            Voucher::create([
+                'kode' => $request->kode,
+                'tipe_diskon' => $request->tipe_diskon,
+                'nilai_diskon' => $request->nilai_diskon,
+                'maksimal_potongan' => $request->tipe_diskon === 'persen' ? $request->maksimal_potongan : null,
+                'minimal_transaksi' => $request->minimal_transaksi ?? 0,
+                'kuota_total' => $request->kuota_total,
+                'kuota_terpakai' => 0,
+                'berlaku_dari' => $request->berlaku_dari,
+                'berlaku_sampai' => $request->berlaku_sampai,
+                'scope' => $request->scope,
+                'id_toko' => $request->scope === 'toko_spesifik' ? $request->id_toko : null,
+                'dibuat_oleh' => auth()->id(),
+                'is_active' => true,
+            ]);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            return redirect()->route('admin.voucher.index')->with('info', 'Voucher dengan kode tersebut sudah dibuat.');
+        }
 
         return redirect()->route('admin.voucher.index')->with('success', 'Voucher berhasil dibuat!');
     }
@@ -72,6 +82,7 @@ class AdminVoucherController extends Controller
     public function update(Request $request, $id)
     {
         $voucher = Voucher::findOrFail($id);
+        $request->merge(['kode' => strtoupper(trim((string) $request->input('kode', '')))]);
 
         $request->validate([
             'kode' => 'required|string|max:50|unique:tbl_voucher,kode,' . $id . ',id_voucher',
@@ -79,15 +90,19 @@ class AdminVoucherController extends Controller
             'nilai_diskon' => 'required|numeric|min:0',
             'maksimal_potongan' => 'nullable|numeric|min:0',
             'minimal_transaksi' => 'required|numeric|min:0',
-            'kuota_total' => 'nullable|integer|min:1',
+            'kuota_total' => 'nullable|integer|min:' . max(1, (int) $voucher->kuota_terpakai),
             'berlaku_dari' => 'nullable|date',
             'berlaku_sampai' => 'nullable|date|after_or_equal:berlaku_dari',
             'scope' => 'required|in:global,toko_spesifik',
             'id_toko' => 'nullable|required_if:scope,toko_spesifik|exists:tbl_toko,id_toko',
         ]);
 
+        if ($request->tipe_diskon === 'persen' && (float) $request->nilai_diskon > 100) {
+            return redirect()->back()->with('error', 'Diskon persentase maksimal 100%.')->withInput();
+        }
+
         $voucher->update([
-            'kode' => strtoupper(trim($request->kode)),
+            'kode' => $request->kode,
             'tipe_diskon' => $request->tipe_diskon,
             'nilai_diskon' => $request->nilai_diskon,
             'maksimal_potongan' => $request->tipe_diskon === 'persen' ? $request->maksimal_potongan : null,
@@ -102,12 +117,23 @@ class AdminVoucherController extends Controller
         return redirect()->route('admin.voucher.index')->with('success', 'Voucher berhasil diperbarui!');
     }
 
-    public function toggleStatus($id)
+    public function toggleStatus(Request $request, $id)
     {
-        $voucher = Voucher::findOrFail($id);
-        $voucher->update(['is_active' => !$voucher->is_active]);
+        $idempotency = app(\App\Services\IdempotencyService::class);
+        $idemKey = $idempotency->extractKey($request);
+        if ($idemKey && !$idempotency->acquireActionGuard('admin_voucher_toggle', $id . ':' . $idemKey, 15)) {
+            return redirect()->back();
+        }
 
-        $statusText = $voucher->is_active ? 'diaktifkan' : 'dinonaktifkan';
-        return redirect()->back()->with('success', "Voucher {$voucher->kode} berhasil {$statusText}.");
+        $kode = '';
+        $statusText = '';
+        \Illuminate\Support\Facades\DB::transaction(function () use ($id, &$kode, &$statusText) {
+            $voucher = Voucher::where('id_voucher', $id)->lockForUpdate()->firstOrFail();
+            $voucher->update(['is_active' => !$voucher->is_active]);
+            $kode = $voucher->kode;
+            $statusText = $voucher->is_active ? 'diaktifkan' : 'dinonaktifkan';
+        });
+
+        return redirect()->back()->with('success', "Voucher {$kode} berhasil {$statusText}.");
     }
 }

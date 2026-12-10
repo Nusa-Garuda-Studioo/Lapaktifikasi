@@ -76,8 +76,8 @@ class TriPayController extends Controller
         ]);
 
         try {
-            // 4. Find Order by merchant_ref (internal order_id ULID)
-            $pembelian = Pembelian::where('order_id', $merchantRef)->first();
+            // 4. Find Order by merchant_ref (order_id aktif ATAU riwayat order_id sebelum ganti metode)
+            $pembelian = $merchantRef ? Pembelian::findByOrderIdOrAttempt((string) $merchantRef) : null;
 
             if (!$pembelian) {
                 Log::warning('TriPay webhook rejected: order_id not found in database', [
@@ -101,7 +101,7 @@ class TriPayController extends Controller
             $netOrderAmount = max(0, $totalAmount - $feeCustomer);
             $dbAmount = (int) round((float) $pembelian->harga_saat_beli);
 
-            if ($totalAmount > 0 && $dbAmount !== $totalAmount && $dbAmount !== $netOrderAmount) {
+            if ($rawStatus === 'PAID' && ($totalAmount <= 0 || ($dbAmount !== $totalAmount && $dbAmount !== $netOrderAmount))) {
                 Log::warning('TriPay webhook rejected: amount mismatch', [
                     'order_id' => $merchantRef,
                     'db_amount' => $pembelian->harga_saat_beli,
@@ -130,6 +130,7 @@ class TriPayController extends Controller
                         'payment_gateway' => 'tripay',
                         'gross_amount' => $totalAmount ?: $pembelian->harga_saat_beli,
                         'transaction_id' => $reference,
+                        'matched_order_id' => $merchantRef,
                     ]);
                     $log->update(['verified_at' => now()]);
                     Log::info('TriPay webhook: order marked as SUCCESS', [

@@ -28,6 +28,8 @@ class LaporanService
 
     /**
      * Buat tiket laporan baru (digunakan bersama oleh form web dan wizard Telegram).
+     * Maksimal 1 tiket aktif (pending/proses) per order_id: jika sudah ada tiket aktif,
+     * kembalikan tiket yang ada (dengan atribut virtual `was_existing_active = true`).
      *
      * @throws ValidationException
      */
@@ -38,17 +40,8 @@ class LaporanService
         if (!$order) {
             throw ValidationException::withMessages(['order_id' => 'Pesanan tidak ditemukan atau bukan milik Anda.']);
         }
-        // 1. Rate limit: Maksimal 3 tiket baru per jam per customer
-        $limiterKey = 'laporan_create:' . $user->id;
-        if (RateLimiter::tooManyAttempts($limiterKey, 3)) {
-            $seconds = RateLimiter::availableIn($limiterKey);
-            $minutes = ceil($seconds / 60);
-            throw ValidationException::withMessages([
-                'rate_limit' => "Batas pembuatan tiket tercapai (maksimal 3 tiket per jam). Silakan coba lagi dalam {$minutes} menit.",
-            ]);
-        }
 
-        // 2. Validasi field wajib
+        // Validasi field wajib sebelum mengambil lock
         $judul = trim($data['judul'] ?? '');
         $deskripsi = trim($data['deskripsi'] ?? '');
 
@@ -59,43 +52,182 @@ class LaporanService
             throw ValidationException::withMessages(['deskripsi' => 'Deskripsi kendala harus diisi.']);
         }
 
+        $lock = null;
+        try {
+            try {
+                $lock = \Illuminate\Support\Facades\Cache::lock('laporan_create_lock:' . $user->id, 10);
+                $lock->block(5);
+            } catch (\Throwable $e) {
+            }
+
+            // Cek apakah sudah ada tiket aktif (pending / proses) untuk order_id ini
+            $existingActive = Laporan::where('id_pembelian', $order->id_pembelian)
+                ->whereIn('status', ['pending', 'proses'])
+                ->latest('id')
+                ->first();
+
+            if ($existingActive) {
+                $existingActive->setAttribute('was_existing_active', true);
+                return $existingActive;
+            }
+
+            // 1. Rate limit: Maksimal 3 tiket baru per jam per customer (dicek di dalam lock)
+            $limiterKey = 'laporan_create:' . $user->id;
+            if (RateLimiter::tooManyAttempts($limiterKey, 3)) {
+                $seconds = RateLimiter::availableIn($limiterKey);
+                $minutes = ceil($seconds / 60);
+                throw ValidationException::withMessages([
+                    'rate_limit' => "Batas pembuatan tiket tercapai (maksimal 3 tiket per jam). Silakan coba lagi dalam {$minutes} menit.",
+                ]);
+            }
+
+            $slaHours = SettingWebsite::getCached()?->sla_respon_jam ?? 3;
+            $slaDueAt = now()->addHours($slaHours);
+
+            return DB::transaction(function () use ($user, $data, $judul, $deskripsi, $slaDueAt, $limiterKey, $order) {
+                $laporan = Laporan::create([
+                    'user_id' => $user->id,
+                    'id_pembelian' => $order->id_pembelian,
+                    'assigned_to' => $data['assigned_to'] ?? null,
+                    'judul' => $judul,
+                    'deskripsi' => $deskripsi,
+                    'gambar' => $data['gambar'] ?? null,
+                    'status' => 'pending',
+                    'sla_due_at' => $slaDueAt,
+                ]);
+
+                // Buat pesan pembuka di thread percakapan
+                LaporanPesan::create([
+                    'laporan_id' => $laporan->id,
+                    'sender_user_id' => $user->id,
+                    'sender_role' => 'customer',
+                    'body' => $deskripsi,
+                    'sumber' => $data['sumber'] ?? 'web',
+                    'lampiran' => $data['gambar'] ?? null,
+                    'telegram_message_id' => $data['telegram_message_id'] ?? null,
+                ]);
+
+                RateLimiter::hit($limiterKey, 3600);
+
+                // Catat log awal pembuatan tiket
+                $sumberLog = ($data['sumber'] ?? 'web') === 'telegram' ? 'telegram_customer' : 'web_customer';
+                $this->logStatusChange($laporan, null, 'pending', $sumberLog, $user->id, 'Tiket laporan baru dibuat oleh customer');
+
+                // Kirim notifikasi setelah commit DB agar HTTP keluar tidak menahan transaksi / memicu lag klik berulang
+                $laporanId = $laporan->id;
+                DB::afterCommit(function () use ($laporanId) {
+                    $fresh = Laporan::find($laporanId);
+                    if ($fresh) {
+                        $this->notificationRouter->notifyTicketCreated($fresh);
+                    }
+                });
+
+                return $laporan;
+            });
+        } finally {
+            if ($lock) {
+                try {
+                    $lock->release();
+                } catch (\Throwable $e) {
+                }
+            }
+        }
+    }
+
+    /**
+     * Buat tiket prioritas otomatis saat pembeli telat bayar (EXPIRED -> PAID) tetapi stok varian 0.
+     * Bersifat idempoten per id_pembelian.
+     */
+    public function createSystemOutOfStockTicket(\App\Models\Pembelian $pembelian): ?Laporan
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('tbl_laporan')) {
+            return null;
+        }
+
+        $pembelian->loadMissing(['customer.user', 'varianLayanan.tipeLayanan.produk']);
+        $customerUser = $pembelian->customer?->user;
+        if (!$customerUser) {
+            return null;
+        }
+
+        $existing = Laporan::where('id_pembelian', $pembelian->id_pembelian)
+            ->whereIn('status', ['pending', 'proses'])
+            ->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $namaProduk = $pembelian->varianLayanan?->tipeLayanan?->produk?->nama_produk ?? 'Akun Premium';
+        $namaVarian = $pembelian->varianLayanan?->nama_varian ?? '';
+        $judul = "Pembayaran Diterima (Menunggu Stok): {$namaProduk} {$namaVarian}";
+        $deskripsi = "Sistem menerima pelunasan untuk Order #{$pembelian->order_id} setelah masa reservasi berakhir, namun stok tersedia untuk varian ini sedang 0. Saldo toko ditahan sementara hingga Seller/Admin mengisi stok melalui tombol Penuhi Stok Otomatis di Histori Penjualan.";
+
         $slaHours = SettingWebsite::getCached()?->sla_respon_jam ?? 3;
-        $slaDueAt = now()->addHours($slaHours);
 
-        return DB::transaction(function () use ($user, $data, $judul, $deskripsi, $slaDueAt, $limiterKey, $order) {
+        return DB::transaction(function () use ($customerUser, $pembelian, $judul, $deskripsi, $slaHours) {
             $laporan = Laporan::create([
-                'user_id' => $user->id,
-                'id_pembelian' => $order->id_pembelian,
-                'assigned_to' => $data['assigned_to'] ?? null,
-                'judul' => $judul,
+                'user_id' => $customerUser->id,
+                'id_pembelian' => $pembelian->id_pembelian,
+                'judul' => Str::limit($judul, 250),
                 'deskripsi' => $deskripsi,
-                'gambar' => $data['gambar'] ?? null,
                 'status' => 'pending',
-                'sla_due_at' => $slaDueAt,
+                'sla_due_at' => now()->addHours($slaHours),
             ]);
 
-            // Buat pesan pembuka di thread percakapan
-            LaporanPesan::create([
-                'laporan_id' => $laporan->id,
-                'sender_user_id' => $user->id,
-                'sender_role' => 'customer',
-                'body' => $deskripsi,
-                'sumber' => $data['sumber'] ?? 'web',
-                'lampiran' => $data['gambar'] ?? null,
-                'telegram_message_id' => $data['telegram_message_id'] ?? null,
-            ]);
+            if (\Illuminate\Support\Facades\Schema::hasTable('tbl_laporan_pesan')) {
+                LaporanPesan::create([
+                    'laporan_id' => $laporan->id,
+                    'sender_user_id' => $customerUser->id,
+                    'sender_role' => 'customer',
+                    'body' => $deskripsi,
+                    'sumber' => 'web',
+                ]);
+            }
 
-            RateLimiter::hit($limiterKey, 3600);
+            if (\Illuminate\Support\Facades\Schema::hasTable('tbl_laporan_log')) {
+                $this->logStatusChange($laporan, null, 'pending', 'system', null, 'Tiket prioritas dibuat otomatis: pembayaran diterima saat stok habis');
+            }
 
-            // Catat log awal pembuatan tiket
-            $sumberLog = ($data['sumber'] ?? 'web') === 'telegram' ? 'telegram_customer' : 'web_customer';
-            $this->logStatusChange($laporan, null, 'pending', $sumberLog, $user->id, 'Tiket laporan baru dibuat oleh customer');
-
-            // Kirim notifikasi ke customer, seller, dan admin
-            $this->notificationRouter->notifyTicketCreated($laporan);
+            $laporanId = $laporan->id;
+            DB::afterCommit(function () use ($laporanId) {
+                $fresh = Laporan::find($laporanId);
+                if ($fresh) {
+                    try {
+                        $this->notificationRouter->notifyTicketCreated($fresh);
+                    } catch (\Throwable $e) {
+                        Log::warning('notifyTicketCreated (out-of-stock) gagal: ' . $e->getMessage());
+                    }
+                }
+            });
 
             return $laporan;
         });
+    }
+
+    /**
+     * Kabari pembeli di thread tiket terkait saat Seller/Admin menyelesaikan pemenuhan stok tertunda.
+     */
+    public function notifyStockFulfilledOnTicket(\App\Models\Pembelian $pembelian, User $actor): void
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('tbl_laporan') || !\Illuminate\Support\Facades\Schema::hasTable('tbl_laporan_pesan')) {
+            return;
+        }
+
+        $ticket = Laporan::where('id_pembelian', $pembelian->id_pembelian)
+            ->whereIn('status', ['pending', 'proses'])
+            ->latest('id')
+            ->first();
+
+        if (!$ticket) {
+            return;
+        }
+
+        $this->addMessage(
+            $ticket,
+            $actor,
+            "Stok untuk pesanan #{$pembelian->order_id} telah berhasil dipenuhi! Silakan buka halaman Riwayat Pesanan dan klik tombol Lihat Akun untuk mengakses kredensial Anda.",
+            'web'
+        );
     }
 
     /**
@@ -110,7 +242,6 @@ class LaporanService
         ?int $telegramMessageId = null
     ): LaporanPesan {
         abort_unless(app(TicketAccess::class)->canView($sender, $laporan), 403);
-        abort_if($laporan->status === 'selesai', 403);
         $cleanBody = trim($body);
 
         $senderRole = match (true) {
@@ -120,8 +251,16 @@ class LaporanService
         };
 
         return DB::transaction(function () use ($laporan, $sender, $senderRole, $cleanBody, $sumber, $lampiran, $telegramMessageId) {
+            $lockedLaporan = Laporan::whereKey($laporan->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedLaporan->status === 'selesai') {
+                throw ValidationException::withMessages([
+                    'pesan' => 'Tiket ini sudah diselesaikan sehingga tidak dapat menerima balasan baru.',
+                ]);
+            }
+
             $pesan = LaporanPesan::create([
-                'laporan_id' => $laporan->id,
+                'laporan_id' => $lockedLaporan->id,
                 'sender_user_id' => $sender->id,
                 'sender_role' => $senderRole,
                 'body' => $cleanBody,
@@ -133,15 +272,15 @@ class LaporanService
             // Jika pengirim adalah seller atau admin, tandai first_response_at jika belum ada
             if ($senderRole === 'seller' || $senderRole === 'admin') {
                 $updates = [];
-                if (is_null($laporan->first_response_at)) {
+                if (is_null($lockedLaporan->first_response_at)) {
                     $updates['first_response_at'] = now();
                 }
-                $oldStatus = $laporan->status;
-                if ($laporan->status === 'pending') {
+                $oldStatus = $lockedLaporan->status;
+                if ($lockedLaporan->status === 'pending') {
                     $updates['status'] = 'proses';
                 }
                 if (!empty($updates)) {
-                    $laporan->update($updates);
+                    $lockedLaporan->update($updates);
 
                     if (isset($updates['status']) && $oldStatus !== 'proses') {
                         $sumberLog = $sumber === 'telegram'
@@ -149,7 +288,7 @@ class LaporanService
                             : ($senderRole === 'seller' ? 'web_seller' : 'web_admin');
 
                         $this->logStatusChange(
-                            $laporan,
+                            $lockedLaporan,
                             $oldStatus,
                             'proses',
                             $sumberLog,
@@ -160,8 +299,14 @@ class LaporanService
                 }
             }
 
-            // Notifikasi ke pihak lain via NotificationRouter
-            $this->notificationRouter->notifyNewThreadMessage($pesan);
+            // Notifikasi ke pihak lain setelah commit DB
+            $pesanId = $pesan->id;
+            DB::afterCommit(function () use ($pesanId) {
+                $freshPesan = LaporanPesan::with(['laporan', 'sender'])->find($pesanId);
+                if ($freshPesan) {
+                    $this->notificationRouter->notifyNewThreadMessage($freshPesan);
+                }
+            });
 
             return $pesan;
         });
@@ -175,44 +320,58 @@ class LaporanService
     {
         abort_unless(app(TicketAccess::class)->canView($actor, $laporan), 403);
         $targetUser = $assignee ?? $actor;
-        $oldStatus = $laporan->status;
 
-        $updates = [
-            'assigned_to' => $targetUser->id,
-        ];
+        return DB::transaction(function () use ($laporan, $actor, $targetUser, $sumber) {
+            $lockedLaporan = Laporan::whereKey($laporan->id)->lockForUpdate()->firstOrFail();
+            if ($lockedLaporan->status === 'selesai') {
+                return $lockedLaporan;
+            }
 
-        if (is_null($laporan->first_response_at)) {
-            $updates['first_response_at'] = now();
-        }
+            $oldStatus = $lockedLaporan->status;
+            $updates = [
+                'assigned_to' => $targetUser->id,
+            ];
 
-        if ($laporan->status === 'pending') {
-            $updates['status'] = 'proses';
-        }
+            if (is_null($lockedLaporan->first_response_at)) {
+                $updates['first_response_at'] = now();
+            }
 
-        $laporan->update($updates);
+            if ($lockedLaporan->status === 'pending') {
+                $updates['status'] = 'proses';
+            }
 
-        if ($oldStatus !== $laporan->status) {
-            $this->logStatusChange(
-                $laporan,
-                $oldStatus,
-                $laporan->status,
-                $sumber,
-                $actor->id,
-                "Tiket diambil/ditetapkan kepada {$targetUser->name} dan status menjadi proses"
-            );
-            $this->notificationRouter->notifyTicketStatusUpdated($laporan, $oldStatus, $laporan->status);
-        } else {
-            $this->logStatusChange(
-                $laporan,
-                $oldStatus,
-                $oldStatus,
-                $sumber,
-                $actor->id,
-                "Tiket dialihkan/ditetapkan kepada {$targetUser->name}"
-            );
-        }
+            $lockedLaporan->update($updates);
 
-        return $laporan->fresh();
+            if ($oldStatus !== $lockedLaporan->status) {
+                $this->logStatusChange(
+                    $lockedLaporan,
+                    $oldStatus,
+                    $lockedLaporan->status,
+                    $sumber,
+                    $actor->id,
+                    "Tiket diambil/ditetapkan kepada {$targetUser->name} dan status menjadi proses"
+                );
+                $newStatus = $lockedLaporan->status;
+                $laporanId = $lockedLaporan->id;
+                DB::afterCommit(function () use ($laporanId, $oldStatus, $newStatus) {
+                    $fresh = Laporan::find($laporanId);
+                    if ($fresh) {
+                        $this->notificationRouter->notifyTicketStatusUpdated($fresh, $oldStatus, $newStatus);
+                    }
+                });
+            } else {
+                $this->logStatusChange(
+                    $lockedLaporan,
+                    $oldStatus,
+                    $oldStatus,
+                    $sumber,
+                    $actor->id,
+                    "Tiket dialihkan/ditetapkan kepada {$targetUser->name}"
+                );
+            }
+
+            return $lockedLaporan->fresh();
+        });
     }
 
     /**
@@ -225,34 +384,46 @@ class LaporanService
         string $sumber = 'web_admin',
         ?string $keterangan = null
     ): Laporan {
-        abort_unless(app(TicketAccess::class)->canChangeStatus($actor, $laporan, $newStatus), 403);
         if (!in_array($newStatus, ['pending', 'proses', 'selesai'], true)) {
             throw new \InvalidArgumentException("Status {$newStatus} tidak valid.");
         }
 
-        $oldStatus = $laporan->status;
-        if ($oldStatus === $newStatus) {
-            return $laporan;
-        }
+        return DB::transaction(function () use ($laporan, $actor, $newStatus, $sumber, $keterangan) {
+            $lockedLaporan = Laporan::whereKey($laporan->id)->lockForUpdate()->firstOrFail();
+            abort_unless(app(TicketAccess::class)->canChangeStatus($actor, $lockedLaporan, $newStatus), 403);
 
-        $laporan->update(['status' => $newStatus, 'selesai_at' => $newStatus === 'selesai' ? now() : null]);
+            $oldStatus = $lockedLaporan->status;
+            if ($oldStatus === $newStatus) {
+                return $lockedLaporan;
+            }
 
-        $this->logStatusChange($laporan, $oldStatus, $newStatus, $sumber, $actor->id, $keterangan);
+            $lockedLaporan->update([
+                'status' => $newStatus,
+                'selesai_at' => $newStatus === 'selesai' ? now() : null,
+            ]);
 
-        if ($newStatus === 'selesai') {
-            $this->notificationRouter->notifyTicketCompleted($laporan);
-        } else {
-            $this->notificationRouter->notifyTicketStatusUpdated($laporan, $oldStatus, $newStatus);
-        }
+            $this->logStatusChange($lockedLaporan, $oldStatus, $newStatus, $sumber, $actor->id, $keterangan);
 
-        return $laporan->fresh();
+            $laporanId = $lockedLaporan->id;
+            DB::afterCommit(function () use ($laporanId, $oldStatus, $newStatus) {
+                $fresh = Laporan::find($laporanId);
+                if (!$fresh) {
+                    return;
+                }
+                if ($newStatus === 'selesai') {
+                    $this->notificationRouter->notifyTicketCompleted($fresh);
+                } else {
+                    $this->notificationRouter->notifyTicketStatusUpdated($fresh, $oldStatus, $newStatus);
+                }
+            });
+
+            return $lockedLaporan->fresh();
+        });
     }
 
     /**
      * Aksi Eskalasi (Seller / Otomatis SLA):
-     * Mengisi escalated_at, membuat Topic di Grup Admin Telegram via createForumTopic,
-     * menyimpan telegram_topic_id, dan mengirim ringkasan serta tombol aksi admin ke topic itu.
-     * Bersifat IDEMPOTEN: jika sudah pernah dieskalasi, operasi diabaikan (return false).
+     * Mengisi escalated_at secara atomik dengan lockForUpdate agar tidak pernah membuat 2 forum topic ganda.
      */
     public function escalateTicket(
         Laporan $laporan,
@@ -260,15 +431,24 @@ class LaporanService
         string $sumber = 'telegram_seller',
         ?string $alasan = null
     ): bool {
-        // Cek idempoten: jika sudah pernah dieskalasi, jangan duplikasi topic
-        if (!is_null($laporan->escalated_at)) {
+        $claimed = false;
+
+        DB::transaction(function () use ($laporan, &$claimed) {
+            $lockedLaporan = Laporan::whereKey($laporan->id)->lockForUpdate()->first();
+            if (!$lockedLaporan || !is_null($lockedLaporan->escalated_at)) {
+                return;
+            }
+
+            $lockedLaporan->escalated_at = now();
+            $lockedLaporan->save();
+            $claimed = true;
+        });
+
+        if (!$claimed) {
             return false;
         }
 
-        $now = now();
-        $laporan->escalated_at = $now;
-        $laporan->save();
-
+        $laporan->refresh();
         $adminGroupId = config('services.telegram.admin_group_id');
         $context = $this->notificationRouter->resolveTicketContext($laporan);
         $tokoNama = $context['toko_nama'] ?? 'Toko';

@@ -40,6 +40,9 @@
 
 <!-- App Shell Vanilla JS (Drawer, Mobile Search, Escape handler) -->
 <script src="{{ asset('js/app-shell.js') }}?v={{ file_exists(public_path('js/app-shell.js')) ? filemtime(public_path('js/app-shell.js')) : 1 }}" defer></script>
+<!-- Global Anti-Double-Click Guard & Smart Live Polling Engine -->
+<script src="{{ asset('js/lp-guard.js') }}?v={{ file_exists(public_path('js/lp-guard.js')) ? filemtime(public_path('js/lp-guard.js')) : 1 }}"></script>
+<script src="{{ asset('js/lp-live.js') }}?v={{ file_exists(public_path('js/lp-live.js')) ? filemtime(public_path('js/lp-live.js')) : 1 }}"></script>
 
 <script>
     if (window.jQuery) {

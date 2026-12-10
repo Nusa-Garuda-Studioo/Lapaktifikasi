@@ -273,29 +273,80 @@
                                 </div>
 
                                 <div class="d-flex align-items-baseline flex-wrap mb-2" style="gap: 8px;">
-                                    <span style="font-size: 1.2rem; font-weight: 800; color: #4312AD;">
-                                        Rp {{ number_format((float) $item->harga_promo, 0, ',', '.') }}
-                                    </span>
+                                    @if($item->isFreeDrop())
+                                        <span style="font-size: 1.2rem; font-weight: 800; color: #15803D;">
+                                            GRATIS (Rp 0)
+                                        </span>
+                                    @else
+                                        <span style="font-size: 1.2rem; font-weight: 800; color: #4312AD;">
+                                            Rp {{ number_format((float) $item->harga_promo, 0, ',', '.') }}
+                                        </span>
+                                    @endif
                                     <span class="small" style="color: #4B5563; text-decoration: line-through;">
                                         Rp {{ number_format((float) $item->harga_normal_snapshot, 0, ',', '.') }}
                                     </span>
+                                    @if($item->isWarProtected())
+                                        <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: #EDE9FE; color: #4312AD;">
+                                            WAR DROP
+                                        </span>
+                                    @endif
                                 </div>
 
                                 <!-- Progres Kuota -->
                                 <div class="mb-2">
                                     <div class="d-flex justify-content-between small font-weight-bold mb-1" style="color: #4B5563;">
-                                        <span>{{ $remainingQuota > 0 ? "Tersisa {$remainingQuota} slot" : 'Kuota Habis' }}</span>
+                                        <span data-war-remaining="{{ $item->id_event_item }}">{{ $remainingQuota > 0 ? "Tersisa {$remainingQuota} / {$item->kuota_promo} slot" : 'Kuota Habis (0 tersisa)' }}</span>
                                         <span>{{ $item->kuota_terpakai }}/{{ $item->kuota_promo }} terjual</span>
                                     </div>
                                     <div style="height: 7px; border-radius: 999px; background: #E5E7EB; overflow: hidden;">
                                         <div style="height: 100%; width: {{ min(100, max(8, $progressPct)) }}%; background: {{ $remainingQuota > 0 ? '#5417D7' : '#9CA3AF' }}; border-radius: 999px;"></div>
                                     </div>
+                                    @if($item->isWarProtected())
+                                        <div class="small mt-2 px-2 py-1 rounded" data-war-winner-banner="{{ $item->id_event_item }}" style="background: #FEF3C7; color: #92400E; font-weight: 700;" @if(empty($item->war_winner_display_name)) hidden @endif>
+                                            @if(!empty($item->war_winner_display_name))
+                                                Dimenangkan oleh {{ $item->war_winner_display_name }}
+                                                @if($item->war_elapsed_ms !== null)
+                                                    dalam {{ str_replace('.', ',', (string) round($item->war_elapsed_ms / 1000, 2)) }} detik
+                                                @endif
+                                            @endif
+                                        </div>
+                                    @endif
                                 </div>
                             </div>
                         </div>
 
                         <div class="px-3 pb-3">
-                            @if($canBuy && $produk)
+                            @if($item->isWarProtected())
+                                @if($remainingQuota <= 0 || $phase === 'ended')
+                                    <button type="button"
+                                            class="btn btn-light border font-weight-bold btn-block"
+                                            data-war-claim-btn
+                                            data-item-id="{{ $item->id_event_item }}"
+                                            data-war-state="{{ $phase === 'ended' ? 'ended' : 'sold_out' }}"
+                                            style="min-height: 46px; border-radius: 10px; color: #4B5563;"
+                                            disabled>
+                                        {{ $phase === 'ended' ? 'Sesi War Berakhir' : 'Kuota Drop Habis' }}
+                                    </button>
+                                @elseif(!auth()->check())
+                                    <a href="{{ route('login') }}"
+                                       class="btn font-weight-bold text-white btn-block"
+                                       style="min-height: 46px; border-radius: 10px; background: #5417D7; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+                                        <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Login untuk Ikut War
+                                    </a>
+                                @else
+                                    <button type="button"
+                                            class="btn font-weight-bold text-white btn-block"
+                                            data-war-claim-btn
+                                            data-item-id="{{ $item->id_event_item }}"
+                                            data-war-state="{{ $isLive ? 'live' : 'upcoming' }}"
+                                            data-label-locked="Terkunci Hingga {{ $event->mulai_pada?->format('H:i') }} WIB"
+                                            data-label-live="{{ $item->isFreeDrop() ? 'Klaim Gratis Rp 0 Sekarang' : 'Amankan Promo (Bayar ' . $item->effectivePaymentTtlMinutes() . ' Menit)' }}"
+                                            style="min-height: 46px; border-radius: 10px; background: #5417D7;"
+                                            @if(!$isLive) disabled @endif>
+                                        {{ $isLive ? ($item->isFreeDrop() ? 'Klaim Gratis Rp 0 Sekarang' : 'Amankan Promo (Bayar ' . $item->effectivePaymentTtlMinutes() . ' Menit)') : 'Terkunci Hingga ' . $event->mulai_pada?->format('H:i') . ' WIB' }}
+                                    </button>
+                                @endif
+                            @elseif($canBuy && $produk)
                                 <a href="{{ $produk->url_publik }}"
                                    class="btn font-weight-bold text-white btn-block"
                                    style="min-height: 44px; border-radius: 10px; background: #5417D7; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
@@ -323,8 +374,39 @@
                 </div>
             @endforelse
         </div>
+
+        @if(!empty($turnstileEnabled) && !empty($turnstileSiteKey) && $items->contains(fn ($it) => $it->isWarProtected()))
+            <div class="mt-4 p-3 bg-white border rounded-lg d-flex flex-column flex-md-row align-items-center justify-content-between" style="gap: 12px; border-radius: 14px;">
+                <div>
+                    <div class="font-weight-bold text-dark small">Verifikasi Keamanan Anti-Bot (Cloudflare Turnstile)</div>
+                    <div class="small text-muted">Selesaikan verifikasi sekali sebelum menekan tombol Klaim War agar permintaan Anda langsung diproses.</div>
+                </div>
+                <div id="lp-war-turnstile"></div>
+            </div>
+        @endif
     </section>
 </div>
+
+@if(!empty($turnstileEnabled) && !empty($turnstileSiteKey))
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+@endif
+<script>
+window.LP_WAR_CONFIG = {
+    serverNowMs: {{ (int) ($serverNowMs ?? round(microtime(true) * 1000)) }},
+    startsAtMs: {{ $event->mulai_pada ? $event->mulai_pada->getTimestampMs() : 0 }},
+    endsAtMs: {{ $event->selesai_pada ? $event->selesai_pada->getTimestampMs() : 0 }},
+    statusUrl: @json(route('war.status', $event->slug)),
+    tokenUrlTemplate: @json(url('/api/war/token/__ID__')),
+    claimUrlTemplate: @json(url('/api/war/claim/__ID__')),
+    loginUrl: @json(route('login')),
+    csrfToken: @json(csrf_token()),
+    isAuthenticated: {{ auth()->check() ? 'true' : 'false' }},
+    isCustomer: {{ (auth()->check() && (int) auth()->user()->role_id === 2) ? 'true' : 'false' }},
+    turnstileEnabled: {{ !empty($turnstileEnabled) ? 'true' : 'false' }},
+    turnstileSiteKey: @json($turnstileSiteKey ?? ''),
+};
+</script>
+<script src="{{ asset('js/lp-war.js') }}?v={{ @filemtime(public_path('js/lp-war.js')) ?: 1 }}" defer></script>
 
 <script>
 function lpCopyVoucherCode(code, btn) {
@@ -350,13 +432,31 @@ function lpCopyVoucherCode(code, btn) {
         }
         return pad(hours) + ':' + pad(mins) + ':' + pad(secs);
     }
+    var eventZeroTriggered = false;
+    var serverOffsetMs = (window.LP_WAR_CONFIG && window.LP_WAR_CONFIG.serverNowMs)
+        ? (window.LP_WAR_CONFIG.serverNowMs - Date.now())
+        : 0;
+
     function tick() {
-        var now = Date.now();
+        var now = (window.LpWar && typeof window.LpWar.serverNow === 'function')
+            ? window.LpWar.serverNow()
+            : (Date.now() + serverOffsetMs);
         document.querySelectorAll('.lp-event-countdown[data-target-iso]').forEach(function (el) {
             var target = Date.parse(el.getAttribute('data-target-iso'));
             var valEl = el.querySelector('.lp-event-countdown-val');
             if (!isNaN(target) && valEl) {
-                valEl.textContent = formatRemaining(target - now);
+                var diff = target - now;
+                valEl.textContent = formatRemaining(diff);
+                if (diff <= 0 && !eventZeroTriggered) {
+                    eventZeroTriggered = true;
+                    // Anti thundering herd: aktifkan tombol langsung di client tanpa window.location.reload()
+                    if (window.LpLive) {
+                        window.LpLive.toast('Sesi Event baru saja dibuka! Tombol klaim sudah aktif.', 'success');
+                    }
+                    if (window.LpWar && typeof window.LpWar.refreshStatus === 'function') {
+                        setTimeout(function () { window.LpWar.refreshStatus(); }, 400 + Math.floor(Math.random() * 900));
+                    }
+                }
             }
         });
     }

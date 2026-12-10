@@ -249,6 +249,7 @@
                 <form action="{{ url('/proses_checkout_premium') }}" method="POST" id="checkout-form">
                     @csrf
                     <input type="hidden" name="id_varian" id="input_id_varian" value="">
+                    <input type="hidden" name="expected_price" id="input_expected_price" value="">
 
                     @if(config('features.checkout_breakdown') && $customer)
                     <div class="my-3" id="checkout-vouchers">
@@ -574,8 +575,12 @@
         selectedVarianStok = parseInt(button.getAttribute('data-stok')) || 0;
         const hargaFormatted = button.getAttribute('data-harga-formatted');
 
-        // Update Hidden Input Form
+        // Update Hidden Input Form (termasuk expected_price untuk cegah perubahan harga diam-diam)
         document.getElementById('input_id_varian').value = selectedVarianId;
+        const expectedPriceInput = document.getElementById('input_expected_price');
+        if (expectedPriceInput) {
+            expectedPriceInput.value = button.getAttribute('data-harga') || '';
+        }
 
         // Update Dynamic Price Display (Desktop & Mobile Sticky Bar)
         const priceDisplay = document.getElementById('selected-price-display');
@@ -759,6 +764,92 @@
         } else {
             lockCheckoutButtons();
         }
+    });
+
+    // Reset state tombol saat user menekan tombol Back (bfcache recovery)
+    window.addEventListener('pageshow', function () {
+        isSubmittingCheckout = false;
+        const buyDesktop = document.getElementById('btn-buy-desktop');
+        const buyMobile = document.getElementById('btn-buy-mobile');
+        if (buyDesktop && buyDesktop.dataset.origLabel) {
+            buyDesktop.innerHTML = buyDesktop.dataset.origLabel;
+            buyDesktop.disabled = selectedVarianStok <= 0;
+        }
+        if (buyMobile && buyMobile.dataset.origLabel) {
+            buyMobile.innerHTML = buyMobile.dataset.origLabel;
+            buyMobile.disabled = selectedVarianStok <= 0;
+        }
+    });
+
+    // Live polling stok & kuota Flash Sale varian tanpa refresh
+    document.addEventListener('DOMContentLoaded', function () {
+        const buyDesktop = document.getElementById('btn-buy-desktop');
+        const buyMobile = document.getElementById('btn-buy-mobile');
+        if (buyDesktop) buyDesktop.dataset.origLabel = buyDesktop.innerHTML;
+        if (buyMobile) buyMobile.dataset.origLabel = buyMobile.innerHTML;
+
+        if (!window.LpLive) return;
+        let lastProdHash = null;
+        window.LpLive.poll({
+            id: 'product_detail_stock',
+            url: @json(route('live.produk', $produk->id_produk)),
+            intervalMs: 10000,
+            maxIntervalMs: 25000,
+            pauseWhenModalOpen: true,
+            pauseWhenTyping: true,
+            onData: function (data) {
+                if (!data || !data.variants) return false;
+                if (lastProdHash === data.hash) return false;
+                const isFirst = lastProdHash === null;
+                lastProdHash = data.hash;
+
+                Object.keys(data.variants).forEach(function (vid) {
+                    const vInfo = data.variants[vid];
+                    const pill = document.querySelector('.shopee-pill-btn[data-id="' + vid + '"]');
+                    if (!pill) return;
+
+                    pill.setAttribute('data-stok', String(vInfo.stok));
+                    pill.setAttribute('data-harga', String(vInfo.harga_efektif));
+                    pill.setAttribute('data-harga-formatted', window.LpLive.formatRupiah(vInfo.harga_efektif));
+
+                    if (vInfo.stok <= 0) {
+                        pill.classList.add('shopee-pill-disabled');
+                    } else {
+                        pill.classList.remove('shopee-pill-disabled');
+                    }
+
+                    if (String(selectedVarianId) === String(vid)) {
+                        const prevStok = selectedVarianStok;
+                        selectedVarianStok = vInfo.stok;
+                        const expectedEl = document.getElementById('input_expected_price');
+                        if (expectedEl) expectedEl.value = String(vInfo.harga_efektif);
+
+                        const stokBadge = document.getElementById('stok-status-badge');
+                        if (vInfo.stok > 0) {
+                            if (stokBadge) {
+                                stokBadge.className = 'shopee-stock-badge bg-success text-white';
+                                stokBadge.innerHTML = vInfo.is_digital
+                                    ? '<i class="bi bi-check-circle-fill"></i> Akses Digital Tersedia'
+                                    : '<i class="bi bi-check-circle-fill"></i> Stok Tersedia (Stok: ' + vInfo.stok + ')';
+                            }
+                            if (buyDesktop && !isSubmittingCheckout) buyDesktop.disabled = false;
+                            if (buyMobile && !isSubmittingCheckout) buyMobile.disabled = false;
+                        } else {
+                            if (stokBadge) {
+                                stokBadge.className = 'shopee-stock-badge bg-danger text-white';
+                                stokBadge.innerHTML = '<i class="bi bi-x-circle-fill"></i> Stok Habis';
+                            }
+                            if (buyDesktop) buyDesktop.disabled = true;
+                            if (buyMobile) buyMobile.disabled = true;
+                            if (!isFirst && prevStok > 0) {
+                                window.LpLive.toast('Stok varian yang dipilih baru saja habis.', 'warning');
+                            }
+                        }
+                    }
+                });
+                return !isFirst;
+            }
+        });
     });
 </script>
 

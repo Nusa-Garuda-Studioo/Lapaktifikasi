@@ -87,44 +87,55 @@ class SellerEventController extends Controller
                 ->withInput();
         }
 
-        $existing = EventItem::where('id_event', $event->id_event)
-            ->where('id_varian', $varian->id_varian)
-            ->first();
+        try {
+            $result = \Illuminate\Support\Facades\DB::transaction(function () use ($event, $varian, $toko, $validated) {
+                $existing = EventItem::where('id_event', $event->id_event)
+                    ->where('id_varian', $varian->id_varian)
+                    ->lockForUpdate()
+                    ->first();
 
-        if ($existing) {
-            if ($existing->status === 'rejected') {
-                // Izinkan Seller mengajukan ulang setelah ditolak
-                $existing->update([
+                if ($existing) {
+                    if ($existing->status === 'rejected') {
+                        $existing->update([
+                            'harga_normal_snapshot' => (float) $varian->harga,
+                            'harga_promo' => round((float) $validated['harga_promo']),
+                            'kuota_promo' => (int) $validated['kuota_promo'],
+                            'max_per_customer' => (int) ($validated['max_per_customer'] ?? $event->default_max_per_customer ?? 1),
+                            'status' => 'pending',
+                            'rejection_reason' => null,
+                            'submitted_by' => Auth::id(),
+                        ]);
+
+                        return ['ok' => true, 'message' => 'Pengajuan ulang berhasil dikirim dan menunggu persetujuan Admin.'];
+                    }
+
+                    return ['ok' => false, 'message' => 'Varian ini sudah diajukan atau sudah disetujui pada Event tersebut.'];
+                }
+
+                EventItem::create([
+                    'id_event' => $event->id_event,
+                    'id_varian' => $varian->id_varian,
+                    'id_toko' => $toko->id_toko,
                     'harga_normal_snapshot' => (float) $varian->harga,
                     'harga_promo' => round((float) $validated['harga_promo']),
                     'kuota_promo' => (int) $validated['kuota_promo'],
                     'max_per_customer' => (int) ($validated['max_per_customer'] ?? $event->default_max_per_customer ?? 1),
                     'status' => 'pending',
-                    'rejection_reason' => null,
                     'submitted_by' => Auth::id(),
                 ]);
 
-                return redirect()->route('seller.event.index')
-                    ->with('success', 'Pengajuan ulang berhasil dikirim dan menunggu persetujuan Admin.');
-            }
-
-            return redirect()->back()->with('error', 'Varian ini sudah diajukan atau sudah disetujui pada Event tersebut.');
+                return ['ok' => true, 'message' => "Pengajuan varian untuk '{$event->nama_event}' berhasil dikirim. Menunggu moderasi Admin."];
+            });
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            return redirect()->route('seller.event.index')
+                ->with('info', 'Varian ini sudah diajukan pada Event tersebut.');
         }
 
-        EventItem::create([
-            'id_event' => $event->id_event,
-            'id_varian' => $varian->id_varian,
-            'id_toko' => $toko->id_toko,
-            'harga_normal_snapshot' => (float) $varian->harga,
-            'harga_promo' => round((float) $validated['harga_promo']),
-            'kuota_promo' => (int) $validated['kuota_promo'],
-            'max_per_customer' => (int) ($validated['max_per_customer'] ?? $event->default_max_per_customer ?? 1),
-            'status' => 'pending',
-            'submitted_by' => Auth::id(),
-        ]);
+        if (!$result['ok']) {
+            return redirect()->back()->with('error', $result['message']);
+        }
 
-        return redirect()->route('seller.event.index')
-            ->with('success', "Pengajuan varian untuk '{$event->nama_event}' berhasil dikirim. Menunggu moderasi Admin.");
+        return redirect()->route('seller.event.index')->with('success', $result['message']);
     }
 
     public function cancelSubmission($itemId)
@@ -134,16 +145,28 @@ class SellerEventController extends Controller
             return redirect()->back()->with('error', 'Toko tidak ditemukan.');
         }
 
-        $item = EventItem::where('id_event_item', $itemId)
-            ->where('id_toko', $toko->id_toko)
-            ->firstOrFail();
+        $res = \Illuminate\Support\Facades\DB::transaction(function () use ($itemId, $toko) {
+            $item = EventItem::where('id_event_item', $itemId)
+                ->where('id_toko', $toko->id_toko)
+                ->lockForUpdate()
+                ->first();
 
-        if ($item->status !== 'pending') {
-            return redirect()->back()->with('error', 'Hanya pengajuan berstatus Pending yang dapat dibatalkan.');
+            if (!$item) {
+                return ['ok' => true, 'message' => 'Pengajuan sudah dibatalkan sebelumnya.'];
+            }
+
+            if ($item->status !== 'pending') {
+                return ['ok' => false, 'message' => 'Hanya pengajuan berstatus Pending yang dapat dibatalkan.'];
+            }
+
+            $item->delete();
+            return ['ok' => true, 'message' => 'Pengajuan produk untuk event berhasil dibatalkan.'];
+        });
+
+        if (!$res['ok']) {
+            return redirect()->back()->with('error', $res['message']);
         }
 
-        $item->delete();
-
-        return redirect()->route('seller.event.index')->with('success', 'Pengajuan produk untuk event berhasil dibatalkan.');
+        return redirect()->route('seller.event.index')->with('success', $res['message']);
     }
 }

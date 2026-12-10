@@ -246,6 +246,15 @@ class WebPushController extends Controller
             'target' => 'nullable|string|in:all,customer,seller',
         ]);
 
+        $idempotency = app(\App\Services\IdempotencyService::class);
+        $guardSig = md5(($validated['title'] ?? '') . '|' . ($validated['body'] ?? '') . '|' . ($validated['target'] ?? 'all'));
+        if (!$idempotency->acquireActionGuard('webpush_broadcast', $guardSig, 60)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Broadcast identik sedang diproses atau baru saja dikirim. Mohon tunggu 60 detik.',
+            ], 429);
+        }
+
         $query = PushSubscription::query();
         $target = $validated['target'] ?? 'all';
 

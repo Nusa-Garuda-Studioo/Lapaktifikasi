@@ -186,18 +186,29 @@ class ProductDigitalController extends Controller
         $updateProduct->deskripsi   = $request->input('deskripsi');
         $updateProduct->status      = $request->input('status');
 
+        $oldGambar = $updateProduct->gambar;
+        $newGambarName = null;
+
         if ($request->hasFile('gambar')) {
-            // Hapus gambar lama
-            if ($updateProduct->gambar && file_exists(public_path('assets/img/produk_premium/' . $updateProduct->gambar))) {
-                @unlink(public_path('assets/img/produk_premium/' . $updateProduct->gambar));
-            }
             $file = $request->file('gambar');
-            $gambarName = time() . '_' . $file->getClientOriginalName();
-            $file->move(public_path('assets/img/produk_premium'), $gambarName);
-            $updateProduct->gambar = $gambarName;
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+            $newGambarName = time() . '_' . \Illuminate\Support\Str::random(10) . '.' . $ext;
+            $file->move(public_path('assets/img/produk_premium'), $newGambarName);
+            $updateProduct->gambar = $newGambarName;
         }
 
-        $updateProduct->save();
+        try {
+            $updateProduct->save();
+        } catch (\Throwable $e) {
+            if ($newGambarName && file_exists(public_path('assets/img/produk_premium/' . $newGambarName))) {
+                @unlink(public_path('assets/img/produk_premium/' . $newGambarName));
+            }
+            throw $e;
+        }
+
+        if ($newGambarName && $oldGambar && file_exists(public_path('assets/img/produk_premium/' . $oldGambar))) {
+            @unlink(public_path('assets/img/produk_premium/' . $oldGambar));
+        }
 
         $this->setSessionFlash('success', 'Produk berhasil diupdate.');
         return redirect('/menu_produk_digital');
@@ -224,28 +235,54 @@ class ProductDigitalController extends Controller
         }
 
         try {
-            $tipeIds = TipeLayanan::where('id_produk', $produk->id_produk)->pluck('id_tipe');
-            $varianIds = VarianLayanan::whereIn('id_tipe', $tipeIds)->pluck('id_varian');
-            $hasPurchases = \App\Models\Pembelian::whereIn('id_varian', $varianIds)->exists();
+            $deletedFully = false;
+            $filesToDelete = [];
+            $gambarToDelete = null;
 
-            if ($hasPurchases) {
-                VarianLayanan::whereIn('id_tipe', $tipeIds)->update(['status' => 'nonaktif']);
-                TipeLayanan::where('id_produk', $produk->id_produk)->update(['status' => 'nonaktif']);
-                $produk->update(['status' => 'nonaktif']);
+            \Illuminate\Support\Facades\DB::transaction(function () use ($produk, &$deletedFully, &$filesToDelete, &$gambarToDelete) {
+                $lockedProduk = ProdukModel::where('id_produk', $produk->id_produk)->lockForUpdate()->first();
+                if (!$lockedProduk) {
+                    return;
+                }
+                $tipeIds = TipeLayanan::where('id_produk', $lockedProduk->id_produk)->lockForUpdate()->pluck('id_tipe');
+                $varians = VarianLayanan::whereIn('id_tipe', $tipeIds)->lockForUpdate()->get();
+                $varianIds = $varians->pluck('id_varian');
+                $hasPurchases = \App\Models\Pembelian::whereIn('id_varian', $varianIds)->exists();
 
+                if ($hasPurchases) {
+                    VarianLayanan::whereIn('id_tipe', $tipeIds)->update(['status' => 'nonaktif']);
+                    TipeLayanan::where('id_produk', $lockedProduk->id_produk)->update(['status' => 'nonaktif']);
+                    $lockedProduk->update(['status' => 'nonaktif']);
+                    return;
+                }
+
+                foreach ($varians as $v) {
+                    if (!empty($v->file_path)) {
+                        $filesToDelete[] = $v->file_path;
+                    }
+                }
+                $gambarToDelete = $lockedProduk->gambar;
+
+                VarianLayanan::whereIn('id_tipe', $tipeIds)->delete();
+                TipeLayanan::where('id_produk', $lockedProduk->id_produk)->delete();
+                $lockedProduk->delete();
+                $deletedFully = true;
+            });
+
+            if ($deletedFully) {
+                foreach ($filesToDelete as $fp) {
+                    $priv = storage_path('app/private/file_digital/' . $fp);
+                    $pub = public_path('assets/file_digital/' . $fp);
+                    if (file_exists($priv)) @unlink($priv);
+                    if (file_exists($pub)) @unlink($pub);
+                }
+                if ($gambarToDelete && file_exists(public_path('assets/img/produk_premium/' . $gambarToDelete))) {
+                    @unlink(public_path('assets/img/produk_premium/' . $gambarToDelete));
+                }
+                $this->setSessionFlash('success', 'Produk digital berhasil dihapus.');
+            } else {
                 $this->setSessionFlash('success', 'Produk ini memiliki riwayat transaksi. Status produk diubah menjadi non-aktif agar data transaksi pembeli tetap aman.');
-                return redirect('/menu_produk_digital');
             }
-
-            VarianLayanan::whereIn('id_tipe', $tipeIds)->delete();
-            TipeLayanan::where('id_produk', $produk->id_produk)->delete();
-
-            if ($produk->gambar && file_exists(public_path('assets/img/produk_premium/' . $produk->gambar))) {
-                @unlink(public_path('assets/img/produk_premium/' . $produk->gambar));
-            }
-
-            $produk->delete();
-            $this->setSessionFlash('success', 'Produk digital berhasil dihapus.');
         } catch (\Exception $e) {
             TipeLayanan::where('id_produk', $produk->id_produk)->update(['status' => 'nonaktif']);
             $produk->update(['status' => 'nonaktif']);

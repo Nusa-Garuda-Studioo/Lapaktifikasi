@@ -350,4 +350,40 @@
     </div>
 </x-card>
 
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (!window.LpLive) return;
+    let lastDashHash = null;
+    let prevOrderCount = null;
+    let prevTicketCount = null;
+
+    window.LpLive.poll({
+        id: 'seller_dashboard_live',
+        url: @json(route('live.seller.dashboard')),
+        intervalMs: 12000,
+        maxIntervalMs: 30000,
+        pauseWhenModalOpen: true,
+        pauseWhenTyping: true,
+        onData: function (data) {
+            if (!data || lastDashHash === data.hash) return false;
+            const isFirst = lastDashHash === null;
+            lastDashHash = data.hash;
+
+            if (!isFirst) {
+                if (prevOrderCount !== null && data.total_order_sukses > prevOrderCount) {
+                    window.LpLive.toast('Ada penjualan baru sukses! Saldo toko: ' + window.LpLive.formatRupiah(data.saldo_toko), 'success');
+                } else if (prevTicketCount !== null && data.active_tickets_count > prevTicketCount) {
+                    window.LpLive.toast('Ada tiket kendala pelanggan baru yang membutuhkan respon.', 'warning');
+                }
+            }
+            prevOrderCount = data.total_order_sukses;
+            prevTicketCount = data.active_tickets_count;
+            return !isFirst;
+        }
+    });
+});
+</script>
+@endpush
+
 @endsection

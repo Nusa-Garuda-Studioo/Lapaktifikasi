@@ -183,15 +183,67 @@
                     </dl>
 
                     <div class="db-main-prize-actions">
-                        @auth
-                            <a href="{{ route('premium.katalog') }}" class="db-btn db-btn--light">
-                                Pantau Katalog Drop
-                            </a>
+                        @if(!empty($mainWarItem) && !empty($warEvent))
+                            @php
+                                $mainRemaining = $mainWarItem->remainingQuota();
+                                $mainIsLive = $warEvent->isLive();
+                                $mainPhase = $warEvent->phase();
+                            @endphp
+                            <div style="width: 100%; margin-bottom: 10px;">
+                                <div style="font-size: 0.85rem; font-weight: 700; color: rgba(255,255,255,.92);" data-war-remaining="{{ $mainWarItem->id_event_item }}">
+                                    {{ $mainRemaining > 0 ? "Tersisa {$mainRemaining} / {$mainWarItem->kuota_promo} slot" : 'Kuota Habis (0 tersisa)' }}
+                                </div>
+                                <div style="margin-top: 6px; padding: 8px 12px; border-radius: 10px; background: rgba(254, 243, 199, .95); color: #92400E; font-size: 0.85rem; font-weight: 700;"
+                                     data-war-winner-banner="{{ $mainWarItem->id_event_item }}"
+                                     @if(empty($mainWarItem->war_winner_display_name)) hidden @endif>
+                                    @if(!empty($mainWarItem->war_winner_display_name))
+                                        Dimenangkan oleh {{ $mainWarItem->war_winner_display_name }}
+                                        @if($mainWarItem->war_elapsed_ms !== null)
+                                            dalam {{ str_replace('.', ',', (string) round($mainWarItem->war_elapsed_ms / 1000, 2)) }} detik
+                                        @endif
+                                    @endif
+                                </div>
+                                @if(!empty($turnstileEnabled) && !empty($turnstileSiteKey))
+                                    <div id="lp-war-turnstile" style="margin-top: 10px;"></div>
+                                @endif
+                            </div>
+
+                            @if($mainRemaining <= 0 || $mainPhase === 'ended')
+                                <button type="button"
+                                        class="db-btn db-btn--light"
+                                        data-war-claim-btn
+                                        data-item-id="{{ $mainWarItem->id_event_item }}"
+                                        data-war-state="{{ $mainPhase === 'ended' ? 'ended' : 'sold_out' }}"
+                                        disabled>
+                                    {{ $mainPhase === 'ended' ? 'Sesi War Berakhir' : 'Kuota Drop Habis' }}
+                                </button>
+                            @elseif(!auth()->check())
+                                <a href="{{ route('login') }}" class="db-btn db-btn--light">
+                                    Login untuk Ikut War 12:12
+                                </a>
+                            @else
+                                <button type="button"
+                                        class="db-btn db-btn--light"
+                                        data-war-claim-btn
+                                        data-item-id="{{ $mainWarItem->id_event_item }}"
+                                        data-war-state="{{ $mainIsLive ? 'live' : 'upcoming' }}"
+                                        data-label-locked="Terkunci Hingga {{ $warEvent->mulai_pada?->format('H:i') }} WIB"
+                                        data-label-live="{{ $mainWarItem->isFreeDrop() ? 'Klaim Gratis Rp 0 Sekarang' : 'Amankan Promo Sekarang' }}"
+                                        @if(!$mainIsLive) disabled @endif>
+                                    {{ $mainIsLive ? ($mainWarItem->isFreeDrop() ? 'Klaim Gratis Rp 0 Sekarang' : 'Amankan Promo Sekarang') : 'Terkunci Hingga ' . $warEvent->mulai_pada?->format('H:i') . ' WIB' }}
+                                </button>
+                            @endif
                         @else
-                            <a href="{{ url('/pendaftaran') }}" class="db-btn db-btn--light">
-                                Daftar Akun Sekarang
-                            </a>
-                        @endauth
+                            @auth
+                                <a href="{{ route('premium.katalog') }}" class="db-btn db-btn--light">
+                                    Pantau Katalog Drop
+                                </a>
+                            @else
+                                <a href="{{ url('/pendaftaran') }}" class="db-btn db-btn--light">
+                                    Daftar Akun Sekarang
+                                </a>
+                            @endauth
+                        @endif
                         <a href="{{ $waEventUrl }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--ghost-dark">
                             <i class="bi bi-whatsapp" aria-hidden="true"></i>
                             Tanya Syarat ke Admin
@@ -432,12 +484,35 @@
 @endsection
 
 @push('scripts')
+@if(!empty($turnstileEnabled) && !empty($turnstileSiteKey))
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+@endif
+@if(!empty($warEvent))
+<script>
+window.LP_WAR_CONFIG = {
+    serverNowMs: {{ (int) ($serverNowMs ?? round(microtime(true) * 1000)) }},
+    startsAtMs: {{ $warEvent->mulai_pada ? $warEvent->mulai_pada->getTimestampMs() : 0 }},
+    endsAtMs: {{ $warEvent->selesai_pada ? $warEvent->selesai_pada->getTimestampMs() : 0 }},
+    statusUrl: @json(route('war.status', $warEvent->slug)),
+    tokenUrlTemplate: @json(url('/api/war/token/__ID__')),
+    claimUrlTemplate: @json(url('/api/war/claim/__ID__')),
+    loginUrl: @json(route('login')),
+    csrfToken: @json(csrf_token()),
+    isAuthenticated: {{ auth()->check() ? 'true' : 'false' }},
+    isCustomer: {{ (auth()->check() && (int) auth()->user()->role_id === 2) ? 'true' : 'false' }},
+    turnstileEnabled: {{ !empty($turnstileEnabled) ? 'true' : 'false' }},
+    turnstileSiteKey: @json($turnstileSiteKey ?? ''),
+};
+</script>
+<script src="{{ asset('js/lp-war.js') }}?v={{ @filemtime(public_path('js/lp-war.js')) ?: 1 }}" defer></script>
+@endif
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // 1. Live Countdown menuju 12 Desember 2026 00:00 WIB (UTC+7)
-    var targetTime = new Date('2026-12-12T00:00:00+07:00').getTime();
-    var mainDropTime = new Date('2026-12-12T12:12:00+07:00').getTime();
-    var endTime = new Date('2026-12-12T23:59:59+07:00').getTime();
+    // 1. Live Countdown tersinkronisasi jam server (anti clock-skew & tanpa reload storm di 00:00:00)
+    var serverOffsetMs = {{ (int) ($serverNowMs ?? round(microtime(true) * 1000)) }} - Date.now();
+    var targetTime = {{ !empty($warEvent?->mulai_pada) ? $warEvent->mulai_pada->getTimestampMs() : "new Date('2026-12-12T12:12:00+07:00').getTime()" }};
+    var mainDropTime = targetTime;
+    var endTime = {{ !empty($warEvent?->selesai_pada) ? $warEvent->selesai_pada->getTimestampMs() : "new Date('2026-12-12T23:59:59+07:00').getTime()" }};
 
     var elDays = document.getElementById('db-days');
     var elHours = document.getElementById('db-hours');
@@ -450,22 +525,22 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function updateCountdown() {
-        var now = Date.now();
-        var diff = targetTime - now;
+        var now = (window.LpWar && typeof window.LpWar.serverNow === 'function')
+            ? window.LpWar.serverNow()
+            : (Date.now() + serverOffsetMs);
+        var diff = mainDropTime - now;
 
-        if (now >= targetTime && now <= endTime) {
-            if (now < mainDropTime) {
-                diff = mainDropTime - now;
-                if (elStatus) elStatus.textContent = 'Menuju Main Drop 12:12';
-            } else {
-                diff = endTime - now;
-                if (elStatus) elStatus.textContent = 'Event 12.12 Berlangsung';
-            }
+        if (now >= mainDropTime && now <= endTime) {
+            diff = endTime - now;
+            if (elStatus) elStatus.textContent = 'Main Drop Sedang Berlangsung';
         } else if (now > endTime) {
             diff = 0;
             if (elStatus) elStatus.textContent = 'Event 12.12 Selesai';
+        } else {
+            if (elStatus) elStatus.textContent = 'Menuju Main Drop 12:12 WIB';
         }
 
+        diff = Math.max(0, diff);
         var days = Math.floor(diff / (1000 * 60 * 60 * 24));
         var hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
         var mins = Math.floor((diff / (1000 * 60)) % 60);

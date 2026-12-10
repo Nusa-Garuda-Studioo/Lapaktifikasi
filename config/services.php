@@ -49,4 +49,10 @@ return [
         'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
         'admin_group_id' => env('TELEGRAM_ADMIN_GROUP_ID'),
     ],
+
+    'turnstile' => [
+        'enabled' => env('TURNSTILE_ENABLED', false),
+        'site_key' => env('TURNSTILE_SITE_KEY'),
+        'secret_key' => env('TURNSTILE_SECRET_KEY'),
+    ],
 ];

@@ -22,6 +22,7 @@ use App\Http\Controllers\SellerEventController;
 use App\Http\Controllers\EventPublicController;
 use App\Http\Controllers\ProductDigitalController;
 use App\Http\Controllers\DigitalAdminController;
+use App\Http\Controllers\LiveUpdateController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Middleware\OnlyCustomer;
 use Illuminate\Http\Request;
@@ -48,8 +49,10 @@ use App\Models\Testimoni;
 use Illuminate\Support\Facades\Cache;
 
 Route::get('/', function () {
+    $appCache = app(\App\Services\AppCacheService::class);
+
     try {
-        $mitras = Cache::remember('landing_mitras', 3600, function () {
+        $mitras = $appCache->remember(\App\Services\AppCacheService::DOMAIN_LANDING, 'mitras', 3600, function () {
             return MitraIndustri::where('is_active', true)->orderBy('id', 'desc')->get();
         });
     } catch (\Throwable $e) {
@@ -57,7 +60,7 @@ Route::get('/', function () {
     }
 
     try {
-        $testimonis = Cache::remember('landing_testimonis', 3600, function () {
+        $testimonis = $appCache->remember(\App\Services\AppCacheService::DOMAIN_LANDING, 'testimonis', 3600, function () {
             return Testimoni::where('is_active', true)->orderBy('id', 'desc')->get();
         });
     } catch (\Throwable $e) {
@@ -65,17 +68,21 @@ Route::get('/', function () {
     }
 
     try {
-        $produkTerbaru = \App\Models\Produk::publik()
-            ->with(['toko', 'tipeLayanan.varianLayanan'])
-            ->orderByDesc('id_produk')
-            ->limit(8)
-            ->get();
-        $tokoPilihan = \App\Models\Toko::where('status', 'aktif')
-            ->where('is_banned', false)
-            ->whereNotNull('slug')
-            ->orderByDesc('jumlah_review')
-            ->limit(8)
-            ->get();
+        $produkTerbaru = $appCache->remember(\App\Services\AppCacheService::DOMAIN_LANDING, 'home_produk_terbaru', 180, function () {
+            return \App\Models\Produk::publik()
+                ->with(['toko', 'tipeLayanan.varianLayanan'])
+                ->orderByDesc('id_produk')
+                ->limit(8)
+                ->get();
+        });
+        $tokoPilihan = $appCache->remember(\App\Services\AppCacheService::DOMAIN_LANDING, 'home_toko_pilihan', 300, function () {
+            return \App\Models\Toko::where('status', 'aktif')
+                ->where('is_banned', false)
+                ->whereNotNull('slug')
+                ->orderByDesc('jumlah_review')
+                ->limit(8)
+                ->get();
+        });
     } catch (\Throwable $e) {
         report($e);
         $produkTerbaru = collect();
@@ -96,8 +103,9 @@ Route::get('/banned', function () {
 })->name('banned.page');
 
 Route::get('/daftar-jadi-seller', function () {
+    $appCache = app(\App\Services\AppCacheService::class);
     try {
-        $mitras = Cache::remember('landing_mitras', 3600, function () {
+        $mitras = $appCache->remember(\App\Services\AppCacheService::DOMAIN_LANDING, 'mitras', 3600, function () {
             return MitraIndustri::where('is_active', true)->orderBy('id', 'desc')->get();
         });
     } catch (\Throwable $e) {
@@ -105,7 +113,7 @@ Route::get('/daftar-jadi-seller', function () {
     }
 
     try {
-        $testimonis = Cache::remember('landing_testimonis', 3600, function () {
+        $testimonis = $appCache->remember(\App\Services\AppCacheService::DOMAIN_LANDING, 'testimonis', 3600, function () {
             return Testimoni::where('is_active', true)->orderBy('id', 'desc')->get();
         });
     } catch (\Throwable $e) {
@@ -115,8 +123,9 @@ Route::get('/daftar-jadi-seller', function () {
 })->name('daftar.seller');
 
 Route::get('/join-partner', function () {
+    $appCache = app(\App\Services\AppCacheService::class);
     try {
-        $mitras = Cache::remember('landing_mitras', 3600, function () {
+        $mitras = $appCache->remember(\App\Services\AppCacheService::DOMAIN_LANDING, 'mitras', 3600, function () {
             return MitraIndustri::where('is_active', true)->orderBy('id', 'desc')->get();
         });
     } catch (\Throwable $e) {
@@ -124,7 +133,7 @@ Route::get('/join-partner', function () {
     }
 
     try {
-        $testimonis = Cache::remember('landing_testimonis', 3600, function () {
+        $testimonis = $appCache->remember(\App\Services\AppCacheService::DOMAIN_LANDING, 'testimonis', 3600, function () {
             return Testimoni::where('is_active', true)->orderBy('id', 'desc')->get();
         });
     } catch (\Throwable $e) {
@@ -176,13 +185,46 @@ Route::controller(\App\Http\Controllers\CustomerNewsController::class)->group(fu
 });
 
 // Event & Promo Tanggal Kembar Publik
-Route::get('/duabelas', function () {
-    return view('event.duabelas');
-})->name('event.duabelas');
+Route::get('/duabelas', [EventPublicController::class, 'duabelas'])->name('event.duabelas');
 Route::get('/event', [EventPublicController::class, 'index'])->name('event.index');
 Route::get('/event/{slug}', [EventPublicController::class, 'show'])->name('event.show');
 
+// War Event 12.12 High-Concurrency Endpoints
+Route::prefix('api/war')->name('war.')->group(function () {
+    Route::get('/status/{slug}', [\App\Http\Controllers\WarDropController::class, 'status'])
+        ->middleware('throttle:war_status')
+        ->name('status');
+
+    Route::middleware(['auth', 'only.customer'])->group(function () {
+        Route::post('/token/{eventItem}', [\App\Http\Controllers\WarDropController::class, 'token'])
+            ->middleware('throttle:war_token')
+            ->name('token');
+        Route::post('/claim/{eventItem}', [\App\Http\Controllers\WarDropController::class, 'claim'])
+            ->middleware('throttle:war_claim')
+            ->name('claim');
+    });
+});
+
+// Live-Update Publik (Stok Produk & Event Promo tanpa refresh)
+Route::prefix('api/live')->middleware('throttle:60,1')->group(function () {
+    Route::get('/produk/{id}', [LiveUpdateController::class, 'produk'])->name('live.produk');
+    Route::get('/event/{slug}', [LiveUpdateController::class, 'event'])->name('live.event');
+});
+
 Route::middleware('auth')->group(function () {
+
+    // Live-Update Terautentikasi (Smart Adaptive Polling untuk Customer, Seller, Admin)
+    Route::prefix('api/live')->name('live.')->group(function () {
+        Route::get('/badges', [LiveUpdateController::class, 'badges'])->name('badges')->middleware('throttle:60,1');
+        Route::get('/riwayat', [LiveUpdateController::class, 'riwayat'])->name('riwayat')->middleware(['only.customer', 'throttle:60,1']);
+        Route::get('/laporan', [LiveUpdateController::class, 'laporanList'])->name('laporan.list')->middleware('throttle:60,1');
+        Route::get('/laporan/{id}/thread', [LiveUpdateController::class, 'laporanThread'])->name('laporan.thread')->middleware('throttle:60,1');
+        Route::get('/seller/dashboard', [LiveUpdateController::class, 'sellerDashboard'])->name('seller.dashboard')->middleware(['only.seller', 'throttle:30,1']);
+        Route::get('/admin/dashboard', [LiveUpdateController::class, 'adminDashboard'])->name('admin.dashboard')->middleware(['admin.only', 'throttle:30,1']);
+        Route::get('/inventaris', [LiveUpdateController::class, 'inventaris'])->name('inventaris')->middleware(['prevent.customer', 'throttle:30,1']);
+        Route::get('/histori', [LiveUpdateController::class, 'histori'])->name('histori')->middleware(['prevent.customer', 'throttle:30,1']);
+        Route::get('/mutasi', [LiveUpdateController::class, 'mutasi'])->name('mutasi')->middleware(['prevent.customer', 'throttle:30,1']);
+    });
 
     Route::controller(DashboardController::class)->group(function () {
         Route::get('/dashboard', 'index')->name('dashboard')->middleware('prevent.customer');
@@ -193,7 +235,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/update_profile', 'update_profile')->middleware('only.customer');
     });
 
-    Route::controller(TelegramController::class)->prefix('telegram')->name('telegram.')->group(function () {
+    Route::controller(TelegramController::class)->prefix('telegram')->name('telegram.')->middleware('throttle:30,1')->group(function () {
+        Route::get('/link-status', 'linkStatus')->name('link_status');
         Route::post('/link-token', 'createLinkToken')->name('link_token');
         Route::post('/unlink', 'unlink')->name('unlink');
         Route::post('/channel-preference', 'updateChannelPreference')->name('channel_preference');
@@ -209,6 +252,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/proses_checkout_premium', 'proses_checkout_premium')
             ->name('proses_checkout_premium')
             ->middleware(['only.customer', 'throttle:checkout_rate_limit']);
+        Route::get('/proses_checkout_premium', fn () => redirect()->route('premium.katalog'));
         Route::get('/varian/{id_varian}/stok', 'get_stok_varian');
     });
 
@@ -227,7 +271,9 @@ Route::middleware('auth')->group(function () {
                 return redirect()->route('metode_pembayaran', ['order_id' => $order_id]);
             });
             Route::post('/metode_pembayaran/{order_id}/ganti-metode', 'switch_metode')->name('metode_pembayaran.switch');
+            Route::get('/metode_pembayaran/{order_id}/ganti-metode', fn (string $order_id) => redirect()->route('metode_pembayaran', ['order_id' => $order_id]));
             Route::post('/metode_pembayaran/{order_id}/batal', 'batalkan_pesanan')->name('metode_pembayaran.cancel');
+            Route::get('/metode_pembayaran/{order_id}/batal', fn (string $order_id) => redirect()->route('metode_pembayaran', ['order_id' => $order_id]));
             Route::get('/bukti_pembayaran/status/{order_id}', 'status')->name('bukti_pembayaran.status');
             Route::get('/api/status/{order_id}', 'statusApi')
                  ->name('bukti_pembayaran.status_api')
@@ -264,8 +310,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/premium/stok/detail/{id}', [PremiumAdminController::class, 'stok_decrypt'])->name('premium.stok.decrypt');
         Route::delete('/premium/stok/{id}', [PremiumAdminController::class, 'stok_destroy'])->name('premium.stok.destroy');
 
-        // Histori Penjualan
+        // Histori Penjualan & Penuhi Stok Tertunda (Admin & Seller pemilik toko)
         Route::get('/premium/histori', [PremiumAdminController::class, 'histori_index'])->name('premium.histori.index');
+        Route::post('/premium/order/{order_id}/fulfill-stock', [PremiumAdminController::class, 'fulfillOutOfStock'])->name('premium.order.fulfill_stock');
 
         // ──────────────────────────────────────────────────────────
         // Digital Produk Routes
@@ -331,8 +378,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/admin/event/{id}/edit', [AdminEventController::class, 'edit'])->name('admin.event.edit');
         Route::put('/admin/event/{id}', [AdminEventController::class, 'update'])->name('admin.event.update');
         Route::post('/admin/event/{id}/toggle-status', [AdminEventController::class, 'toggleStatus'])->name('admin.event.toggle_status');
+        Route::post('/admin/event/{id}/toggle-war-mode', [AdminEventController::class, 'toggleWarMode'])->name('admin.event.toggle_war_mode');
         Route::delete('/admin/event/{id}', [AdminEventController::class, 'destroy'])->name('admin.event.destroy');
         Route::post('/admin/event/{id}/items', [AdminEventController::class, 'storeItem'])->name('admin.event.items.store');
+        Route::post('/admin/event/{id}/items/{itemId}/sync-war-pool', [AdminEventController::class, 'syncWarPool'])->name('admin.event.items.sync_war_pool');
         Route::post('/admin/event/{id}/items/{itemId}/approve', [AdminEventController::class, 'approveItem'])->name('admin.event.items.approve');
         Route::post('/admin/event/{id}/items/{itemId}/reject', [AdminEventController::class, 'rejectItem'])->name('admin.event.items.reject');
         Route::delete('/admin/event/{id}/items/{itemId}', [AdminEventController::class, 'destroyItem'])->name('admin.event.items.destroy');
@@ -346,9 +395,11 @@ Route::middleware('auth')->group(function () {
         Route::delete('/mitra_industri/{id}', [\App\Http\Controllers\MitraIndustriController::class, 'destroy'])->name('admin.mitra_industri.destroy');
         Route::post('/mitra_industri/{id}/toggle', [\App\Http\Controllers\MitraIndustriController::class, 'toggleStatus'])->name('admin.mitra_industri.toggle');
 
-        // Setting Website Admin
+        // Setting Website Admin & Kontrol Cache Redis
         Route::get('/setting_website', [\App\Http\Controllers\SettingWebsiteController::class, 'index'])->name('admin.setting_website');
         Route::post('/setting_website', [\App\Http\Controllers\SettingWebsiteController::class, 'update'])->name('admin.setting_website.update');
+        Route::post('/admin/cache/flush', [\App\Http\Controllers\SettingWebsiteController::class, 'flushCache'])->name('admin.cache.flush');
+        Route::post('/admin/cache/warmup', [\App\Http\Controllers\SettingWebsiteController::class, 'warmupCache'])->name('admin.cache.warmup');
 
         // Kelola Testimoni Admin
         Route::get('/testimoni', [\App\Http\Controllers\TestimoniController::class, 'index'])->name('admin.testimoni');

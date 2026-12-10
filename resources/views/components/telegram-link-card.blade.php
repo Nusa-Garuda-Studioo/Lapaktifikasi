@@ -135,7 +135,7 @@
                 Anda memblokir bot Telegram Lapaktifikasi pada {{ $user->telegram_blocked_at->translatedFormat('d M Y, H:i') }} WIB. Silakan buka blokir (unblock) bot kami di aplikasi Telegram Anda agar bot dapat mengirimkan notifikasi kembali.
             </p>
             <div class="d-flex flex-wrap" style="gap: 8px;">
-                <button type="button" class="telegram-btn-primary" onclick="generateTelegramLink_{{ $slugId }}()">
+                <button type="button" class="telegram-btn-primary" id="btn-generate-{{ $slugId }}" onclick="generateTelegramLink_{{ $slugId }}()">
                     Hubungkan Ulang
                 </button>
                 <form method="POST" action="{{ $unlinkRoute }}" onsubmit="return confirmTelegramUnlink_{{ $slugId }}(event)">
@@ -177,10 +177,10 @@
     <!-- Area Hasil Token (Muncul via AJAX) -->
     <div id="telegram-link-result-{{ $slugId }}" style="display: none; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px; margin-bottom: 16px;">
         <h4 class="h6 font-weight-bold text-dark mb-1">
-            <i class="bi bi-clock mr-1" style="color: #5417d7;" aria-hidden="true"></i> Tautan Penautan Siap (Berlaku 15 Menit)
+            <i class="bi bi-clock mr-1" style="color: #5417d7;" aria-hidden="true"></i> Tautan Penautan Siap (Berlaku 10 Menit)
         </h4>
-        <p class="small text-muted mb-3">
-            Klik tombol di bawah ini untuk membuka bot di aplikasi Telegram dan tekan tombol <strong>START</strong> pada bot:
+        <p class="small text-muted mb-2">
+            Klik tombol di bawah ini untuk membuka bot di aplikasi Telegram dan tekan tombol <strong>START</strong> pada bot. Status terhubung akan terdeteksi otomatis tanpa refresh:
         </p>
         <div class="d-flex flex-wrap align-items-center mb-3" style="gap: 8px;">
             <a href="#" id="telegram-open-btn-{{ $slugId }}" target="_blank" rel="noopener noreferrer" class="telegram-btn-primary">
@@ -434,11 +434,42 @@
                     const resBox = document.getElementById('telegram-link-result-{{ $slugId }}');
                     if (resBox) resBox.style.display = 'block';
 
+                    // Mulai polling otomatis status penautan Telegram agar halaman langsung berubah jadi Terhubung begitu user klik START
+                    if (window.LpLive) {
+                        window.LpLive.poll({
+                            id: 'telegram_link_status_{{ $slugId }}',
+                            url: @json(route('telegram.link_status')),
+                            intervalMs: 3000,
+                            maxIntervalMs: 8000,
+                            pauseWhenModalOpen: false,
+                            pauseWhenTyping: false,
+                            onData: function (st) {
+                                if (st && st.linked) {
+                                    if (resBox) {
+                                        resBox.innerHTML =
+                                            '<div class="d-flex align-items-center justify-content-between flex-wrap" style="gap:8px;color:#15803D;">' +
+                                                '<div><i class="bi bi-check-circle-fill mr-1"></i><strong>Akun Telegram Berhasil Terhubung!</strong>' +
+                                                (st.username ? ' <span class="badge bg-white border">@' + window.LpLive.escapeHtml(st.username) + '</span>' : '') + '</div>' +
+                                            '</div>';
+                                        resBox.style.background = '#F0FDF4';
+                                        resBox.style.borderColor = '#86EFAC';
+                                    }
+                                    window.LpLive.toast('Akun Telegram berhasil ditautkan!', 'success');
+                                    return true;
+                                }
+                                return false;
+                            },
+                            shouldStop: function (st) {
+                                return !!(st && st.linked);
+                            }
+                        });
+                    }
+
                     if (typeof Swal !== 'undefined') {
                         Swal.fire({
                             icon: 'success',
                             title: 'Tautan Telegram Dibuat',
-                            text: 'Silakan klik tombol Buka Bot Telegram untuk menyelesaikan penautan (berlaku 15 menit).',
+                            text: 'Silakan klik tombol Buka Bot Telegram untuk menyelesaikan penautan (berlaku 10 menit). Halaman ini akan terdeteksi otomatis setelah Anda menekan START.',
                             confirmButtonText: 'Buka Telegram Sekarang',
                             showCancelButton: true,
                             cancelButtonText: 'Nanti'

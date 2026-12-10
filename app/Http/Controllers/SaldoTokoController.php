@@ -56,35 +56,56 @@ class SaldoTokoController extends Controller
         }
 
         $nominal = (int) $request->input('nominal');
+        $keterangan = trim((string) $request->input('keterangan'));
+
+        $idempotency = app(\App\Services\IdempotencyService::class);
+        $idemKey = $idempotency->extractKey($request);
+
+        // Proteksi tambahan bila request tanpa key ter-double-click identik dalam 10 detik
+        $fallbackKey = $idemKey ?? ('auto_' . md5(Auth::id() . '|' . $id_toko . '|' . $nominal . '|' . $keterangan));
 
         try {
-            DB::transaction(function () use ($id_toko, $nominal, $request) {
-                // Lock the shop row for update to prevent race conditions
-                $tokoLocked = Toko::where('id_toko', $id_toko)->lockForUpdate()->firstOrFail();
+            $outcome = $idempotency->execute(
+                'admin_withdraw_' . $id_toko,
+                $fallbackKey,
+                function () use ($id_toko, $nominal, $keterangan) {
+                    DB::transaction(function () use ($id_toko, $nominal, $keterangan) {
+                        $tokoLocked = Toko::where('id_toko', $id_toko)->lockForUpdate()->firstOrFail();
 
-                if ($nominal > (float) $tokoLocked->saldo) {
-                    throw new \Exception('Nominal penarikan melebihi saldo toko saat ini.');
-                }
+                        if ($nominal > (float) $tokoLocked->saldo) {
+                            throw new \Exception('Nominal penarikan melebihi saldo toko saat ini.');
+                        }
 
-                $saldo_akhir = $tokoLocked->saldo - $nominal;
+                        $saldo_akhir = $tokoLocked->saldo - $nominal;
 
-                MutasiSaldo::create([
-                    'id_toko' => $tokoLocked->id_toko,
-                    'tipe' => 'potong_withdraw',
-                    'nominal' => -$nominal,
-                    'saldo_akhir' => $saldo_akhir,
-                    'keterangan' => $request->input('keterangan'),
-                    'dibuat_oleh' => Auth::id(),
-                ]);
+                        MutasiSaldo::create([
+                            'id_toko' => $tokoLocked->id_toko,
+                            'tipe' => 'potong_withdraw',
+                            'nominal' => -$nominal,
+                            'saldo_akhir' => $saldo_akhir,
+                            'keterangan' => $keterangan,
+                            'dibuat_oleh' => Auth::id(),
+                        ]);
 
-                $tokoLocked->update([
-                    'saldo' => $saldo_akhir
-                ]);
-            });
+                        $tokoLocked->update([
+                            'saldo' => $saldo_akhir,
+                        ]);
+                    });
+
+                    return true;
+                },
+                $idemKey ? 300 : 10,
+                15
+            );
         } catch (\Exception $e) {
             return redirect('/saldo_toko/detail/' . $id_toko)
                 ->with('error', 'Gagal withdraw: ' . $e->getMessage())
                 ->withInput();
+        }
+
+        if ($outcome['replayed']) {
+            Session::flash('info', 'Permintaan withdraw identik ini sudah diproses sebelumnya (duplikat diabaikan).');
+            return redirect('/saldo_toko/detail/' . $id_toko);
         }
 
         Session::flash('success', 'Withdraw manual sebesar Rp ' . number_format($nominal, 0, ',', '.') . ' berhasil diproses.');

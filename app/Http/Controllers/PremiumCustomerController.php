@@ -47,14 +47,17 @@ class PremiumCustomerController extends Controller
             }
         }
 
+        $appCache = app(\App\Services\AppCacheService::class);
         $toko = null;
         $id_toko = null;
         if ($toko_slug) {
-            $toko = Toko::with('badges')->where('slug', $toko_slug)->first();
-            if (!$toko) {
-                // Fallback to ID for backward compatibility
-                $toko = Toko::with('badges')->find($toko_slug);
-            }
+            $toko = $appCache->remember(\App\Services\AppCacheService::DOMAIN_SHOPS, 'toko_lookup:' . md5((string) $toko_slug), 180, function () use ($toko_slug) {
+                $found = Toko::with('badges')->where('slug', $toko_slug)->first();
+                if (!$found) {
+                    $found = Toko::with('badges')->find($toko_slug);
+                }
+                return $found;
+            });
             if ($toko && $toko->is_banned) {
                 return view('premium_customer.banned_store', ['banned_reason' => $toko->banned_reason, 'nama_toko' => $toko->nama_toko]);
             }
@@ -63,69 +66,76 @@ class PremiumCustomerController extends Controller
             }
         }
 
-        $query = Produk::publik();
+        $catalogCacheKey = 'katalog:' . md5(json_encode([
+            'kategori' => $kategori ?: 'all',
+            'search' => mb_strtolower(trim((string) $search)),
+            'toko' => $id_toko,
+        ]));
 
-        if ($kategori && in_array($kategori, ['premium', 'digital'])) {
-            $query->where('tipe_produk', $kategori);
-        }
+        // Cache katalog publik + stok per varian di Redis (auto-invalidation saat produk/varian/stok berubah)
+        $produk = $appCache->remember(\App\Services\AppCacheService::DOMAIN_CATALOG, $catalogCacheKey, 180, function () use ($kategori, $search, $id_toko) {
+            $query = Produk::publik();
 
-        if ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->where('nama_produk', 'like', '%' . $search . '%')
-                    ->orWhere('deskripsi', 'like', '%' . $search . '%');
-            });
-        }
-
-        if ($id_toko) {
-            $query->where('id_toko', $id_toko);
-        }
-
-        $produk = $query->with([
-            'toko',
-            'tipeLayanan' => function ($query) {
-                $query->whereIn('status', ['aktif', 'active'])
-                    ->with([
-                        'varianLayanan' => function ($vQuery) {
-                            $vQuery->whereIn('status', ['aktif', 'active']);
-                        }
-                    ]);
+            if ($kategori && in_array($kategori, ['premium', 'digital'])) {
+                $query->where('tipe_produk', $kategori);
             }
-        ])
-            ->get();
 
-        // Calculate available stock for each variation (Single batch query to eliminate N+1)
-        $allVarianIds = [];
-        foreach ($produk as $prod) {
-            if ($prod->tipe_produk !== 'digital') {
+            if ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('nama_produk', 'like', '%' . $search . '%')
+                        ->orWhere('deskripsi', 'like', '%' . $search . '%');
+                });
+            }
+
+            if ($id_toko) {
+                $query->where('id_toko', $id_toko);
+            }
+
+            $items = $query->with([
+                'toko',
+                'tipeLayanan' => function ($query) {
+                    $query->whereIn('status', ['aktif', 'active'])
+                        ->with([
+                            'varianLayanan' => function ($vQuery) {
+                                $vQuery->whereIn('status', ['aktif', 'active']);
+                            }
+                        ]);
+                }
+            ])->get();
+
+            $allVarianIds = [];
+            foreach ($items as $prod) {
+                if ($prod->tipe_produk !== 'digital') {
+                    foreach ($prod->tipeLayanan as $tipe) {
+                        foreach ($tipe->varianLayanan as $varian) {
+                            $allVarianIds[] = $varian->id_varian;
+                        }
+                    }
+                }
+            }
+
+            $stockCounts = [];
+            if (!empty($allVarianIds)) {
+                $stockCounts = StokAkun::whereIn('id_varian', $allVarianIds)
+                    ->where('status', StokStatus::TERSEDIA)
+                    ->groupBy('id_varian')
+                    ->selectRaw('id_varian, count(*) as total')
+                    ->pluck('total', 'id_varian')
+                    ->toArray();
+            }
+
+            foreach ($items as $prod) {
                 foreach ($prod->tipeLayanan as $tipe) {
                     foreach ($tipe->varianLayanan as $varian) {
-                        $allVarianIds[] = $varian->id_varian;
+                        $varian->stok_tersedia = $prod->tipe_produk === 'digital'
+                            ? 999
+                            : (int) ($stockCounts[$varian->id_varian] ?? 0);
                     }
                 }
             }
-        }
 
-        $stockCounts = [];
-        if (!empty($allVarianIds)) {
-            $stockCounts = StokAkun::whereIn('id_varian', $allVarianIds)
-                ->where('status', StokStatus::TERSEDIA)
-                ->groupBy('id_varian')
-                ->selectRaw('id_varian, count(*) as total')
-                ->pluck('total', 'id_varian')
-                ->toArray();
-        }
-
-        foreach ($produk as $prod) {
-            foreach ($prod->tipeLayanan as $tipe) {
-                foreach ($tipe->varianLayanan as $varian) {
-                    if ($prod->tipe_produk === 'digital') {
-                        $varian->stok_tersedia = 999;
-                    } else {
-                        $varian->stok_tersedia = (int)($stockCounts[$varian->id_varian] ?? 0);
-                    }
-                }
-            }
-        }
+            return $items;
+        });
 
         $idCustomerUser = \Illuminate\Support\Facades\Auth::id() ?? session('id');
         $customer = $idCustomerUser ? CustomerModel::where('user_id', $idCustomerUser)->first() : null;
@@ -133,33 +143,46 @@ class PremiumCustomerController extends Controller
         $reviews = null;
         $ratingDistribution = [];
         if ($id_toko && $toko) {
-            $avgRating = \App\Models\Review::where('id_toko', $id_toko)->avg('rating') ?? 0;
-            $countReviews = \App\Models\Review::where('id_toko', $id_toko)->count();
+            $reviewPage = max(1, (int) $request->query('page', 1));
+            $shopReviewBundle = $appCache->remember(\App\Services\AppCacheService::DOMAIN_SHOPS, "shop_rating_dist:{$id_toko}", 180, function () use ($id_toko, $toko) {
+                $avgRating = \App\Models\Review::where('id_toko', $id_toko)->avg('rating') ?? 0;
+                $countReviews = \App\Models\Review::where('id_toko', $id_toko)->count();
 
-            // Sync rating and review count on Toko model if out of sync
-            if ((float)$toko->rating_rata_rata !== (float)round($avgRating, 2) || (int)$toko->jumlah_review !== (int)$countReviews) {
-                $toko->update([
-                    'rating_rata_rata' => round($avgRating, 2),
-                    'jumlah_review' => $countReviews,
-                ]);
-                $toko->refresh();
-            }
+                if ((float) $toko->rating_rata_rata !== (float) round($avgRating, 2) || (int) $toko->jumlah_review !== (int) $countReviews) {
+                    Toko::where('id_toko', $id_toko)->update([
+                        'rating_rata_rata' => round($avgRating, 2),
+                        'jumlah_review' => $countReviews,
+                    ]);
+                }
 
-            $reviews = \App\Models\Review::with('customer.user')
-                ->where('id_toko', $id_toko)
-                ->orderBy('created_at', 'desc')
-                ->paginate(10)
-                ->withQueryString();
+                $distributionRaw = \App\Models\Review::where('id_toko', $id_toko)
+                    ->selectRaw('rating, count(*) as count')
+                    ->groupBy('rating')
+                    ->pluck('count', 'rating')
+                    ->toArray();
 
-            $distributionRaw = \App\Models\Review::where('id_toko', $id_toko)
-                ->selectRaw('rating, count(*) as count')
-                ->groupBy('rating')
-                ->pluck('count', 'rating')
-                ->toArray();
+                $dist = [];
+                for ($i = 1; $i <= 5; $i++) {
+                    $dist[$i] = (int) ($distributionRaw[$i] ?? 0);
+                }
 
-            for ($i = 1; $i <= 5; $i++) {
-                $ratingDistribution[$i] = (int)($distributionRaw[$i] ?? 0);
-            }
+                return [
+                    'avg' => round((float) $avgRating, 2),
+                    'count' => (int) $countReviews,
+                    'distribution' => $dist,
+                ];
+            });
+
+            $toko->rating_rata_rata = $shopReviewBundle['avg'];
+            $toko->jumlah_review = $shopReviewBundle['count'];
+            $ratingDistribution = $shopReviewBundle['distribution'];
+
+            $reviews = $appCache->remember(\App\Services\AppCacheService::DOMAIN_SHOPS, "shop_reviews:{$id_toko}:p{$reviewPage}", 180, function () use ($id_toko) {
+                return \App\Models\Review::with('customer.user')
+                    ->where('id_toko', $id_toko)
+                    ->orderBy('created_at', 'desc')
+                    ->paginate(10);
+            })->withQueryString();
         }
 
         $eventService = app(\App\Services\EventPromoService::class);
@@ -271,44 +294,55 @@ class PremiumCustomerController extends Controller
             return view('premium_customer.banned_store', ['banned_reason' => $toko->banned_reason, 'nama_toko' => $toko->nama_toko]);
         }
 
-        // Batch query stok untuk mencegah N+1 query
+        $appCache = app(\App\Services\AppCacheService::class);
         $variantIds = $produk->tipeLayanan->flatMap->varianLayanan->pluck('id_varian')->toArray();
-        $stokCounts = [];
-        if (!empty($variantIds) && $produk->tipe_produk !== 'digital') {
-            $stokCounts = StokAkun::whereIn('id_varian', $variantIds)
-                ->where('status', StokStatus::TERSEDIA)
-                ->selectRaw('id_varian, count(*) as count')
-                ->groupBy('id_varian')
-                ->pluck('count', 'id_varian')
-                ->toArray();
-        }
+
+        // Cache stok, galeri & rentang harga produk di Redis (auto-invalidation saat stok/varian berubah)
+        $detailBundle = $appCache->remember(\App\Services\AppCacheService::DOMAIN_CATALOG, "detail_bundle:{$produk->id_produk}", 120, function () use ($produk, $variantIds) {
+            $stokCounts = [];
+            if (!empty($variantIds) && $produk->tipe_produk !== 'digital') {
+                $stokCounts = StokAkun::whereIn('id_varian', $variantIds)
+                    ->where('status', StokStatus::TERSEDIA)
+                    ->selectRaw('id_varian, count(*) as count')
+                    ->groupBy('id_varian')
+                    ->pluck('count', 'id_varian')
+                    ->toArray();
+            }
+
+            $gallery = [];
+            if ($produk->gambar) {
+                $gallery[] = asset('assets/img/produk_premium/' . $produk->gambar);
+            }
+            if (\Illuminate\Support\Facades\Schema::hasTable('tbl_screenshots_produk')) {
+                $screenshots = \DB::table('tbl_screenshots_produk')->where('produk_id', $produk->id_produk)->get();
+                foreach ($screenshots as $ss) {
+                    if (isset($ss->folder) && isset($ss->gambar)) {
+                        $gallery[] = asset('assets/' . $ss->folder . '/' . $ss->gambar);
+                    }
+                }
+            }
+
+            return [
+                'stokCounts' => $stokCounts,
+                'gallery' => $gallery,
+            ];
+        });
+
+        $stokCounts = $detailBundle['stokCounts'];
+        $gallery = $detailBundle['gallery'];
 
         $prices = [];
         foreach ($produk->tipeLayanan as $tipe) {
             foreach ($tipe->varianLayanan as $varian) {
-                if ($produk->tipe_produk === 'digital') {
-                    $varian->stok_tersedia = 999;
-                } else {
-                    $varian->stok_tersedia = $stokCounts[$varian->id_varian] ?? 0;
-                }
+                $varian->stok_tersedia = $produk->tipe_produk === 'digital'
+                    ? 999
+                    : ($stokCounts[$varian->id_varian] ?? 0);
                 $prices[] = (float) $varian->harga;
             }
         }
 
         $minPrice = count($prices) > 0 ? min($prices) : 0;
         $maxPrice = count($prices) > 0 ? max($prices) : 0;
-
-        // Galeri Gambar (Gambar Produk + Screenshots tambahan jika ada)
-        $gallery = [];
-        if ($produk->gambar) {
-            $gallery[] = asset('assets/img/produk_premium/' . $produk->gambar);
-        }
-        $screenshots = \DB::table('tbl_screenshots_produk')->where('produk_id', $produk->id_produk)->get();
-        foreach ($screenshots as $ss) {
-            if (isset($ss->folder) && isset($ss->gambar)) {
-                $gallery[] = asset('assets/' . $ss->folder . '/' . $ss->gambar);
-            }
-        }
 
         $idCustomerUser = \Illuminate\Support\Facades\Auth::id() ?? session('id');
         $customer = $idCustomerUser ? CustomerModel::where('user_id', $idCustomerUser)->first() : null;
@@ -317,21 +351,27 @@ class PremiumCustomerController extends Controller
         $ratingDistribution = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];
 
         if ($toko) {
-            $reviews = \App\Models\Review::with('customer.user')
-                ->where('id_toko', $toko->id_toko)
-                ->orderBy('created_at', 'desc')
-                ->paginate(10)
-                ->withQueryString();
+            $reviewPage = max(1, (int) request()->query('page', 1));
+            $reviews = $appCache->remember(\App\Services\AppCacheService::DOMAIN_SHOPS, "shop_reviews:{$toko->id_toko}:p{$reviewPage}", 180, function () use ($toko) {
+                return \App\Models\Review::with('customer.user')
+                    ->where('id_toko', $toko->id_toko)
+                    ->orderBy('created_at', 'desc')
+                    ->paginate(10);
+            })->withQueryString();
 
-            $distributionRaw = \App\Models\Review::where('id_toko', $toko->id_toko)
-                ->selectRaw('rating, count(*) as count')
-                ->groupBy('rating')
-                ->pluck('count', 'rating')
-                ->toArray();
+            $ratingDistribution = $appCache->remember(\App\Services\AppCacheService::DOMAIN_SHOPS, "shop_rating_only:{$toko->id_toko}", 180, function () use ($toko) {
+                $distributionRaw = \App\Models\Review::where('id_toko', $toko->id_toko)
+                    ->selectRaw('rating, count(*) as count')
+                    ->groupBy('rating')
+                    ->pluck('count', 'rating')
+                    ->toArray();
 
-            for ($i = 1; $i <= 5; $i++) {
-                $ratingDistribution[$i] = (int)($distributionRaw[$i] ?? 0);
-            }
+                $dist = [];
+                for ($i = 1; $i <= 5; $i++) {
+                    $dist[$i] = (int) ($distributionRaw[$i] ?? 0);
+                }
+                return $dist;
+            });
         }
 
         $checkoutVouchers = collect();
@@ -466,7 +506,7 @@ class PremiumCustomerController extends Controller
     // === 3. Tampilkan Kredensial (Decrypt On-Demand) ===
     public function kredensial($order_id)
     {
-        $pembelian = Pembelian::with('stokAkun')
+        $pembelian = Pembelian::with(['stokAkun', 'varianLayanan.tipeLayanan.produk'])
             ->where('order_id', $order_id)
             ->firstOrFail();
 
@@ -477,12 +517,21 @@ class PremiumCustomerController extends Controller
             return response()->json(['error' => 'Pembayaran belum diselesaikan atau transaksi expired.'], 403);
         }
 
-        if (!$pembelian->stokAkun) {
-            return response()->json(['error' => 'Kredensial akun tidak ditemukan. Harap hubungi admin.'], 404);
+        if (!$pembelian->stokAkun || (int) $pembelian->stokAkun->id_pembelian !== (int) $pembelian->id_pembelian) {
+            $ticketId = \Illuminate\Support\Facades\Schema::hasTable('tbl_laporan')
+                ? \App\Models\Laporan::where('id_pembelian', $pembelian->id_pembelian)->latest('id')->value('id')
+                : null;
+
+            return response()->json([
+                'awaiting_stock' => true,
+                'error' => 'Pembayaran Anda sudah diterima, namun stok sedang disiapkan oleh Seller/Admin. Tim kami sudah mendapatkan notifikasi prioritas.',
+                'laporan_url' => $ticketId ? route('laporan.show', $ticketId) : route('customer.laporan'),
+            ], 202);
         }
 
         // Laravel automatically decrypts password_encrypted due to encrypted cast on StokAkun model
         return response()->json([
+            'awaiting_stock' => false,
             'email_username' => $pembelian->stokAkun->email_username,
             'password' => $pembelian->stokAkun->password_encrypted,
             'catatan' => $pembelian->stokAkun->catatan,
@@ -597,20 +646,37 @@ class PremiumCustomerController extends Controller
 
         // Sanitize komentar
         $komentar = $request->input('komentar') ? strip_tags($request->input('komentar')) : null;
-
         $toko = $pembelian->varianLayanan->tipeLayanan->produk->toko;
 
-        // Save Review
-        \App\Models\Review::create([
-            'id_pembelian' => $pembelian->id_pembelian,
-            'id_toko' => $toko->id_toko,
-            'id_customer' => $pembelian->id_customer,
-            'rating' => $request->input('rating'),
-            'komentar' => $komentar,
-        ]);
+        try {
+            $alreadyReviewed = false;
+            \Illuminate\Support\Facades\DB::transaction(function () use ($pembelian, $toko, $request, $komentar, &$alreadyReviewed) {
+                $lockedOrder = Pembelian::where('id_pembelian', $pembelian->id_pembelian)->lockForUpdate()->first();
+                if (\App\Models\Review::where('id_pembelian', $lockedOrder->id_pembelian)->exists()) {
+                    $alreadyReviewed = true;
+                    return;
+                }
 
-        // Recalculate average rating & reviews count
-        $toko->syncRatings();
+                \App\Models\Review::create([
+                    'id_pembelian' => $lockedOrder->id_pembelian,
+                    'id_toko' => $toko->id_toko,
+                    'id_customer' => $lockedOrder->id_customer,
+                    'rating' => $request->input('rating'),
+                    'komentar' => $komentar,
+                ]);
+
+                $lockedToko = Toko::where('id_toko', $toko->id_toko)->lockForUpdate()->first();
+                if ($lockedToko) {
+                    $lockedToko->syncRatings();
+                }
+            });
+
+            if ($alreadyReviewed) {
+                return redirect()->route('premium.riwayat')->with('success', 'Review kamu untuk transaksi ini sudah tersimpan.');
+            }
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            return redirect()->route('premium.riwayat')->with('success', 'Review kamu untuk transaksi ini sudah tersimpan.');
+        }
 
         return redirect()->route('premium.riwayat')->with('success', 'Terima kasih! Review kamu berhasil disimpan.');
     }
@@ -677,60 +743,58 @@ class PremiumCustomerController extends Controller
             return redirect()->back()->with('error', 'Profil pelanggan tidak ditemukan.');
         }
 
-        $voucher = Voucher::find($id_voucher);
+        try {
+            $claimResult = \Illuminate\Support\Facades\DB::transaction(function () use ($id_voucher, $customer) {
+                $voucher = Voucher::where('id_voucher', $id_voucher)->lockForUpdate()->first();
 
-        if (!$voucher || !$voucher->is_active) {
-            if ($request->wantsJson() || $request->ajax()) {
-                return response()->json(['status' => false, 'message' => 'Voucher tidak aktif atau tidak ditemukan.'], 400);
-            }
-            return redirect()->back()->with('error', 'Voucher tidak aktif atau tidak ditemukan.');
+                if (!$voucher || !$voucher->is_active) {
+                    return ['ok' => false, 'code' => 400, 'message' => 'Voucher tidak aktif atau tidak ditemukan.'];
+                }
+
+                $now = now();
+                if ($voucher->berlaku_dari && $now->lt($voucher->berlaku_dari)) {
+                    return ['ok' => false, 'code' => 400, 'message' => 'Voucher belum berlaku.'];
+                }
+
+                if ($voucher->berlaku_sampai && $now->gt(\Carbon\Carbon::parse($voucher->berlaku_sampai)->endOfDay())) {
+                    return ['ok' => false, 'code' => 400, 'message' => 'Voucher telah kedaluwarsa.'];
+                }
+
+                if ($voucher->kuota_total !== null && $voucher->kuota_terpakai >= $voucher->kuota_total) {
+                    return ['ok' => false, 'code' => 400, 'message' => 'Kuota voucher telah habis.'];
+                }
+
+                $alreadyClaimed = VoucherKlaim::where('id_voucher', $voucher->id_voucher)
+                    ->where('id_customer', $customer->id)
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($alreadyClaimed) {
+                    return ['ok' => false, 'code' => 400, 'message' => 'Anda sudah mengklaim voucher ini.', 'already_claimed' => true];
+                }
+
+                VoucherKlaim::create([
+                    'id_voucher' => $voucher->id_voucher,
+                    'id_customer' => $customer->id,
+                    'id_pembelian' => null,
+                    'created_at' => now(),
+                ]);
+
+                return ['ok' => true, 'code' => 200, 'message' => 'Voucher berhasil diklaim!'];
+            });
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            $claimResult = ['ok' => false, 'code' => 400, 'message' => 'Anda sudah mengklaim voucher ini.', 'already_claimed' => true];
         }
-
-        $now = now();
-        if ($voucher->berlaku_dari && $now->lt($voucher->berlaku_dari)) {
-            if ($request->wantsJson() || $request->ajax()) {
-                return response()->json(['status' => false, 'message' => 'Voucher belum berlaku.'], 400);
-            }
-            return redirect()->back()->with('error', 'Voucher belum berlaku.');
-        }
-
-        if ($voucher->berlaku_sampai && $now->gt($voucher->berlaku_sampai)) {
-            if ($request->wantsJson() || $request->ajax()) {
-                return response()->json(['status' => false, 'message' => 'Voucher telah kedaluwarsa.'], 400);
-            }
-            return redirect()->back()->with('error', 'Voucher telah kedaluwarsa.');
-        }
-
-        if ($voucher->kuota_total !== null && $voucher->kuota_terpakai >= $voucher->kuota_total) {
-            if ($request->wantsJson() || $request->ajax()) {
-                return response()->json(['status' => false, 'message' => 'Kuota voucher telah habis.'], 400);
-            }
-            return redirect()->back()->with('error', 'Kuota voucher telah habis.');
-        }
-
-        $alreadyClaimed = VoucherKlaim::where('id_voucher', $id_voucher)
-            ->where('id_customer', $customer->id)
-            ->exists();
-
-        if ($alreadyClaimed) {
-            if ($request->wantsJson() || $request->ajax()) {
-                return response()->json(['status' => false, 'message' => 'Anda sudah mengklaim voucher ini.'], 400);
-            }
-            return redirect()->back()->with('error', 'Anda sudah mengklaim voucher ini.');
-        }
-
-        VoucherKlaim::create([
-            'id_voucher' => $id_voucher,
-            'id_customer' => $customer->id,
-            'id_pembelian' => null,
-            'created_at' => now(),
-        ]);
 
         if ($request->wantsJson() || $request->ajax()) {
-            return response()->json(['status' => true, 'message' => 'Voucher berhasil diklaim!']);
+            return response()->json([
+                'status' => $claimResult['ok'],
+                'already_claimed' => $claimResult['already_claimed'] ?? false,
+                'message' => $claimResult['message'],
+            ], $claimResult['code']);
         }
 
-        return redirect()->back()->with('success', 'Voucher berhasil diklaim!');
+        return redirect()->back()->with($claimResult['ok'] ? 'success' : 'error', $claimResult['message']);
     }
 
     // === 7. Referral Dashboard ===
@@ -744,8 +808,19 @@ class PremiumCustomerController extends Controller
         }
 
         if (empty($customer->kode_referral)) {
-            $customer->kode_referral = 'REF-' . strtoupper(\Illuminate\Support\Str::random(6));
-            $customer->save();
+            \Illuminate\Support\Facades\DB::transaction(function () use (&$customer) {
+                $locked = CustomerModel::where('id', $customer->id)->lockForUpdate()->first();
+                if ($locked && empty($locked->kode_referral)) {
+                    do {
+                        $candidate = 'REF-' . strtoupper(\Illuminate\Support\Str::random(6));
+                    } while (CustomerModel::where('kode_referral', $candidate)->exists());
+                    $locked->kode_referral = $candidate;
+                    $locked->save();
+                }
+                if ($locked) {
+                    $customer = $locked->load('tier');
+                }
+            });
         }
 
         $shareUrl = url('/pendaftaran?ref=' . $customer->kode_referral);
