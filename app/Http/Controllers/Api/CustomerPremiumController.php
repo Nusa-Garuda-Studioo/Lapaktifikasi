@@ -337,15 +337,24 @@ class CustomerPremiumController extends ApiController
 
         if ($validator->fails()) return $this->sendError('Validasi gagal', $validator->errors()->toArray(), 422);
 
-        $toko = $pembelian->varianLayanan->tipeLayanan->produk->toko;
+        $produk = $pembelian->varianLayanan?->tipeLayanan?->produk;
+        $toko = $produk?->toko;
+        if (!$toko) {
+            return $this->sendError('Data toko untuk transaksi ini tidak ditemukan.', [], 404);
+        }
 
-        $review = Review::create([
+        $reviewPayload = [
             'id_pembelian' => $pembelian->id_pembelian,
             'id_toko' => $toko->id_toko,
             'id_customer' => $pembelian->id_customer,
-            'rating' => $request->rating,
+            'rating' => (int) $request->rating,
             'komentar' => $request->komentar ? strip_tags($request->komentar) : null,
-        ]);
+        ];
+        if ($produk && \Illuminate\Support\Facades\Schema::hasColumn('tbl_review', 'produk_id')) {
+            $reviewPayload['produk_id'] = $produk->id_produk;
+        }
+
+        $review = Review::create($reviewPayload);
 
         $toko->syncRatings();
 

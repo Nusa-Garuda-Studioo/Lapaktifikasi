@@ -124,16 +124,29 @@ class Toko extends Model
 
     public function syncRatings()
     {
-        $reviews = $this->reviews()->get();
-        
-        $this->update([
-            'jumlah_review' => $reviews->count(),
-            'rating_rata_rata' => $reviews->avg('rating') ?? 0,
-            'rating_1_star' => $reviews->where('rating', 1)->count(),
-            'rating_2_star' => $reviews->where('rating', 2)->count(),
-            'rating_3_star' => $reviews->where('rating', 3)->count(),
-            'rating_4_star' => $reviews->where('rating', 4)->count(),
-            'rating_5_star' => $reviews->where('rating', 5)->count(),
-        ]);
+        $stats = $this->reviews()
+            ->selectRaw('COUNT(*) as total, AVG(rating) as avg_rating')
+            ->first();
+
+        $payload = [
+            'jumlah_review' => (int) ($stats->total ?? 0),
+            'rating_rata_rata' => round((float) ($stats->avg_rating ?? 0), 2),
+        ];
+
+        // Hanya sertakan kolom distribusi bintang jika memang ada di skema database
+        if (\Illuminate\Support\Facades\Schema::hasColumn($this->getTable(), 'rating_1_star')) {
+            $counts = $this->reviews()
+                ->selectRaw('rating, COUNT(*) as total')
+                ->groupBy('rating')
+                ->pluck('total', 'rating');
+
+            $payload['rating_1_star'] = (int) ($counts[1] ?? 0);
+            $payload['rating_2_star'] = (int) ($counts[2] ?? 0);
+            $payload['rating_3_star'] = (int) ($counts[3] ?? 0);
+            $payload['rating_4_star'] = (int) ($counts[4] ?? 0);
+            $payload['rating_5_star'] = (int) ($counts[5] ?? 0);
+        }
+
+        $this->update($payload);
     }
 }

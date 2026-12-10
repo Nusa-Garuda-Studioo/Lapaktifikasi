@@ -646,24 +646,34 @@ class PremiumCustomerController extends Controller
 
         // Sanitize komentar
         $komentar = $request->input('komentar') ? strip_tags($request->input('komentar')) : null;
-        $toko = $pembelian->varianLayanan->tipeLayanan->produk->toko;
+        $produk = $pembelian->varianLayanan?->tipeLayanan?->produk;
+        $toko = $produk?->toko;
+
+        if (!$toko) {
+            return redirect()->route('premium.riwayat')->with('error', 'Data toko untuk transaksi ini tidak ditemukan.');
+        }
 
         try {
             $alreadyReviewed = false;
-            \Illuminate\Support\Facades\DB::transaction(function () use ($pembelian, $toko, $request, $komentar, &$alreadyReviewed) {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($pembelian, $produk, $toko, $request, $komentar, &$alreadyReviewed) {
                 $lockedOrder = Pembelian::where('id_pembelian', $pembelian->id_pembelian)->lockForUpdate()->first();
                 if (\App\Models\Review::where('id_pembelian', $lockedOrder->id_pembelian)->exists()) {
                     $alreadyReviewed = true;
                     return;
                 }
 
-                \App\Models\Review::create([
+                $reviewPayload = [
                     'id_pembelian' => $lockedOrder->id_pembelian,
                     'id_toko' => $toko->id_toko,
                     'id_customer' => $lockedOrder->id_customer,
-                    'rating' => $request->input('rating'),
+                    'rating' => (int) $request->input('rating'),
                     'komentar' => $komentar,
-                ]);
+                ];
+                if ($produk && \Illuminate\Support\Facades\Schema::hasColumn('tbl_review', 'produk_id')) {
+                    $reviewPayload['produk_id'] = $produk->id_produk;
+                }
+
+                \App\Models\Review::create($reviewPayload);
 
                 $lockedToko = Toko::where('id_toko', $toko->id_toko)->lockForUpdate()->first();
                 if ($lockedToko) {
